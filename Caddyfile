@@ -1,0 +1,10 @@
+{$DOMAIN} {
+	request_body {
+		max_size 6MB
+	}
+	reverse_proxy app:3000 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto https
+		header_up Host {host}
+	}
+}

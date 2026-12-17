@@ -1,0 +1,24 @@
+{
+  "files": {
+    "includes": [
+      "app/**/*.ts",
+      "app/**/*.tsx",
+      "lib/**/*.ts",
+      "lib/**/*.tsx",
+      "tests/**/*.ts",
+      "*.ts",
+      "public/enhance.js",
+      "public/scan.js"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 105 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": { "useTemplate": "off", "noNonNullAssertion": "off" },
+      "performance": { "noImgElement": "off" },
+      "security": { "noDangerouslySetInnerHtml": "off" },
+      "a11y": { "noStaticElementInteractions": "off", "useMediaCaption": "off" }
+    }
+  }
+}

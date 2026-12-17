@@ -1,0 +1,296 @@
+import { z } from "zod";
+import { sql, rows, one, get, add, list, lock, update, type Data, type Student, type Item } from "./db";
+import { check, text, email, id, local, datetime, sign, token, origin, ist, same } from "./core";
+import { branches, years, settings, state, visible } from "./catalog";
+import { rollPattern, currentStudent, alumniMessage, isKnit } from "./identity";
+import { attempt } from "./auth";
+import { mail } from "./mail";
+import { snapshot, apply } from "./submission";
+import { confirmSeat, promote } from "./manage";
+
+// Lock the event before counting seats so concurrent requests cannot overbook.
+export async function register(eventId: string, student: Student) {
+  check(!student.alumni, alumniMessage);
+  const event = await get("events", id.parse(eventId), true);
+  check(
+    event && visible(event) && event.d.mode === "Internal" && event.d.ends > local(),
+    "Registration is closed.",
+    409,
+  );
+  const occupied = await one<{ n: number }>(
+    sql`select count(*)::int n from records where kind='attendance' and parent=${eventId} and d->>'status'<>'Waitlisted'`,
+  );
+  const status = occupied!.n >= Number(event.d.capacity) ? "Waitlisted" : "Confirmed";
+  const registration = await add(
+    "attendance",
+    { ...snapshot(student), title: event.d.title, status, ticket: token() },
+    student.id,
+    eventId,
+  );
+  if (status === "Confirmed") await confirmSeat(registration);
+  else
+    await mail(
+      student.email,
+      "Waitlist",
+      event.d.title + " · You are on the waitlist. We will email you if a seat opens.",
+    );
+  return registration;
+}
+
+// Use registration lock order and offer the freed seat in the same transaction.
+export async function cancel(key: string, student: Student) {
+  const registration = await get("attendance", id.parse(key));
+  check(registration?.owner === student.id);
+  const event = await get("events", registration.parent!, true);
+  const current = await get("attendance", key, true);
+  check(
+    event && current && event.d.ends > local() && current.d.status !== "Attended",
+    "This ticket cannot be cancelled.",
+    409,
+  );
+  await rows(sql`delete from records where id=${key}`);
+  if (current.d.status === "Confirmed") await promote(event.id);
+}
+
+// Rotate a pending opt-in only when a confirmation can actually be queued.
+export async function newsletter(parts: string[], fields: Data) {
+  const [action, key, proof] = parts;
+  if (action === "subscribe") {
+    const to = email.parse(fields.email);
+    const reply = "If eligible, you will receive a confirmation email.";
+    if (!(await attempt("subscribe-confirm:" + to, 3, 900))) return reply;
+    const secret = token();
+    const subscriber = await one<{ id: string }>(
+      sql`insert into subscribers(email,secret) values(${to},${secret}) on conflict(email) do update set secret=excluded.secret,created=now() where not subscribers.confirmed returning id`,
+    );
+    if (subscriber)
+      await mail(
+        to,
+        "Confirm your subscription",
+        "Confirm newsletter signup: " +
+          origin() +
+          "/newsletter/confirm/" +
+          subscriber.id +
+          "/" +
+          sign("confirm:" + secret),
+      );
+    return reply;
+  }
+  const subscription = await one<{ secret: string; confirmed: boolean; created: Date }>(
+    sql`select * from subscribers where id=${id.parse(key)} for update`,
+  );
+  check(
+    subscription &&
+      same(sign((action === "confirm" ? "confirm:" : "unsubscribe:") + subscription.secret), proof),
+  );
+  if (action === "confirm") {
+    check(
+      !subscription.confirmed && Date.now() - subscription.created.getTime() < 2 * 86400000,
+      "This confirmation has expired.",
+      400,
+    );
+    await rows(sql`update subscribers set confirmed=true where id=${key}`);
+    return "Subscription confirmed.";
+  }
+  check(action === "remove");
+  await rows(sql`delete from subscribers where id=${key}`);
+  return "You have been unsubscribed.";
+}
+
+// Blocking in either direction hides the pair.
+export async function blocked(student: string, other: string) {
+  return !!(await one(
+    sql`select id from records where kind='blocks' and ((owner=${student} and peer=${other}) or (peer=${student} and owner=${other}))`,
+  ));
+}
+
+// A connection can be initiated by either student.
+export const pair = (student: string, other: string) =>
+  sql`((owner=${student} and peer=${other}) or (peer=${student} and owner=${other}))`;
+
+// Serialize visibility changes and connection decisions to avoid crossing a block.
+export async function community(action: string, key: string, fields: Data, student: Student) {
+  if (!["unlist", "block", "report"].includes(action)) {
+    const actor = currentStudent(student);
+    check(actor && !actor.alumni, alumniMessage);
+  }
+  await lock("community");
+  const own = (await list("profiles", sql`owner=${student.id}`))[0];
+  if (action === "listing") {
+    check(!student.suspended);
+    const profile = z
+      .object({
+        skills: text(240),
+        interests: text(240),
+        looking: text(240),
+        pitch: text(600),
+        published: z.enum(["yes", ""]).default(""),
+      })
+      .parse(fields);
+    check(
+      !/@/.test(
+        [profile.skills, profile.pitch, profile.interests, profile.looking, student.name].join(""),
+      ),
+      "Keep email addresses out of the directory.",
+      400,
+    );
+    if (own) await update(own, profile);
+    else await add("profiles", profile, student.id);
+    return;
+  }
+  if (action === "unlist") {
+    await rows(
+      sql`delete from records where (kind='profiles' and owner=${student.id}) or (kind='connections' and (owner=${student.id} or peer=${student.id}))`,
+    );
+    return;
+  }
+  const other = id.parse(key);
+  check(other !== student.id);
+  const target = await one(
+    sql`select r.* from records r join students s on s.id=r.owner where kind='profiles' and owner=${other} and not s.suspended and d->>'published'='yes'`,
+  );
+  const existing = await one(
+    sql`select * from records where kind='connections' and ${pair(student.id, other)}`,
+  );
+  check(target || existing);
+  if (action === "block") {
+    if (existing) await rows(sql`delete from records where id=${existing.id}`);
+    await add("blocks", {}, student.id, null, other);
+    return;
+  }
+  check(!(await blocked(student.id, other)) && target);
+  if (action === "report") {
+    await add(
+      "reports",
+      {
+        reason: text(800).parse(fields.reason),
+        name: target.d.pitch,
+        details: target.d.skills + " · " + target.d.interests + " · " + target.d.looking,
+        status: "Open",
+      },
+      student.id,
+      null,
+      other,
+    );
+    return;
+  }
+  const peer = await one<Student>(sql`select * from students where id=${other}`);
+  const member = peer && currentStudent(peer);
+  check(member && !member.alumni, alumniMessage);
+  check(!student.suspended && own && visible(own), "Publish your profile to connect.", 400);
+  if (action === "connect") {
+    check(!existing);
+    await add("connections", { status: "Pending" }, student.id, null, other);
+    return;
+  }
+  check(
+    existing &&
+      existing.peer === student.id &&
+      existing.d.status === "Pending" &&
+      ["accept", "decline"].includes(action),
+  );
+  await update(existing, { status: action === "accept" ? "Accepted" : "Declined" });
+}
+
+// Dispatch student forms using the session owner, never a submitted student ID.
+export async function studentAction(parts: string[], fields: Data, student: Student) {
+  const [action, key] = parts;
+  if (action === "profile") {
+    check(!fields.name?.includes("@"), "Enter your name without an email address.", 400);
+    if (isKnit(student.email)) {
+      check(currentStudent(student), "Sign in again to verify your identity.");
+      await rows(sql`update students set name=${text(100).parse(fields.name)} where id=${student.id}`);
+      return "/dashboard?ok=1";
+    }
+    const roll = text(32).parse(fields.roll).toUpperCase();
+    check(rollPattern().test(roll), "Enter a valid institute roll number.", 400);
+    const branch = z.enum(branches(await settings())).parse(fields.branch);
+    const year = z.enum(years).parse(fields.year);
+
+    await lock("roll:" + roll);
+    if (student.roll && student.roll !== roll) {
+      check(
+        !(await one(
+          sql`select r.id from records r join records e on e.id=r.parent where r.kind='attendance' and r.owner=${student.id} and e.d->>'ends'>${local()}`,
+        )),
+        "Cancel active registrations before changing your roll number.",
+        400,
+      );
+    }
+    await rows(
+      sql`update students set name=${text(100).parse(fields.name)},branch=${branch},year=${Number(year)},roll=${roll} where id=${student.id}`,
+    );
+  } else {
+    check(student.roll && student.name, "Complete your profile first.", 400);
+    if (action === "apply") await apply(parts, fields, student);
+    else if (action === "withdraw") {
+      await lock("rounds");
+      const item = await get("applications", id.parse(key), true);
+      check(
+        item?.owner === student.id &&
+          item.d.status !== "Withdrawn" &&
+          state((await get("rounds", item.parent!, true))!) === "Open",
+      );
+      await update(item, { ...item.d, status: "Withdrawn" });
+    } else if (action === "register") await register(key, student);
+    else if (action === "cancel") await cancel(key, student);
+    else if (action === "request") {
+      const mentor = await get("mentors", id.parse(key), true);
+      const slot = datetime.parse(fields.slot);
+      check(
+        mentor && visible(mentor) && slot > local(),
+        "Choose a future slot for a listed mentor.",
+        400,
+      );
+      const open = await list(
+        "requests",
+        sql`owner=${student.id} and (d->>'status'='Requested' or (d->>'status' in ('Accepted','Rescheduled') and d->>'slot'>${local()}))`,
+      );
+      check(open.length < 2, "You already have two open requests.", 400);
+      await add(
+        "requests",
+        {
+          ...snapshot(student),
+          topic: text(300).parse(fields.topic),
+          title: mentor.d.name,
+          slot,
+          status: "Requested",
+        },
+        student.id,
+        key,
+      );
+      await mail(student.email, "Mentor request received", mentor.d.name + " · " + ist(slot));
+      await mail(
+        (await settings()).contact.email,
+        "New mentor request",
+        "A mentor request is waiting for review.",
+      );
+    } else if (
+      ["listing", "unlist", "block", "report", "connect", "accept", "decline"].includes(action)
+    ) {
+      await community(action, key, fields, student);
+      if (!["listing", "unlist"].includes(action)) return "/connect?ok=1";
+    } else check(false);
+  }
+  return "/dashboard?ok=1";
+}
+
+// Expose contact information only after acceptance and filter graduates on read.
+export async function connections(student: Student) {
+  const actor = currentStudent(student);
+  check(actor && !actor.alumni, alumniMessage);
+  const candidates = await rows<
+    Item & { student: Student; name: string; relation: string; fromid: string; contact: string | null }
+  >(sql`
+ select r.*,to_jsonb(s) student,s.name,c.d->>'status' relation,c.owner fromid,
+ case when c.d->>'status'='Accepted' and exists(select 1 from records me where me.kind='profiles' and me.owner=${student.id} and me.d->>'published'='yes') then s.email end contact
+ from records r join students s on s.id=r.owner
+ left join records c on c.kind='connections' and ((c.owner=${student.id} and c.peer=r.owner) or (c.peer=${student.id} and c.owner=r.owner))
+ where r.kind='profiles' and not s.suspended and r.d->>'published'='yes' and r.owner<>${student.id}
+ and not exists(select 1 from records b where b.kind='blocks' and ((b.owner=${student.id} and b.peer=r.owner) or (b.peer=${student.id} and b.owner=r.owner)))
+ order by c.created desc nulls last,r.pos`);
+  return candidates.flatMap(({ student, ...listing }) => {
+    const member = currentStudent(student);
+    return member && !member.alumni ? [{ ...listing, branch: member.branch, year: member.year }] : [];
+  });
+}

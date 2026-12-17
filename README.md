@@ -1,0 +1,64 @@
+# E-Cell KNIT
+
+Public website, student dashboard and council panel for Kamla Nehru Institute of Technology, Sultanpur. Use Node 24.7+ and PostgreSQL 17 on Linux or WSL2. Start with an empty local database owned by the application role.
+
+## Get it running
+
+```sh
+cp .env.example .env
+chmod 600 .env
+openssl rand -hex 48
+# Set SECRET_KEY to that output and fill DATABASE_URL and SMTP settings in .env.
+npm ci
+npm run migrate
+npm run cli -- create-admin councilowner director
+npm run cli -- enroll-totp councilowner
+npm run build && npm start
+# In a second terminal run npm run worker
+```
+
+Open [the site](http://127.0.0.1:3000) or [the panel](http://127.0.0.1:3000/admin). Use the custom server for the security headers and signed forms. Never commit .env. See [local setup](docs/OPERATIONS.md#local-setup) for database creation.
+
+## Configuration
+
+| Variable | Meaning and default |
+|---|---|
+| SECRET_KEY | Required persistent key of at least 40 characters. Protect it with the backups. Signs forms, tickets, tracking and archive integrity and derives the encryption key for TOTP and pending mail. |
+| DATABASE_URL | Required PostgreSQL URL outside Compose. Backup tools use its user, password, host, port and database. Designed for the supplied local Postgres service. |
+| POSTGRES_PASSWORD | Compose initialisation credential. Changing this file alone does not change an existing database role password. |
+| DOMAIN, ORIGIN | Caddy hostname and exact browser origin. ORIGIN is also the source of canonical URLs, mail links and certificate links. |
+| LOCAL_HTTP | 1 permits HTTP on loopback names only. HTTPS enables Secure cookies and host-only HSTS for one year. |
+| BIND, PORT, TRUST_PROXY | Loopback, 3000 and disabled by default outside Compose. TRUST_PROXY=1 allows the protected reverse proxy to provide X-Real-IP. |
+| DATA_DIR, BACKUP_DIR | Defaults ./private and ./backups. Compose uses /data and /backups. Keep both outside public and outside version control. |
+| ROLL_NUMBER_PATTERN, ROLL_EXAMPLE | Full-match pattern `[0-9]{2}[1-7][0-9]{2}\|[0-9]{2}8[1-6][0-9]{2}`, example 25204. Maximum 32 characters. Use a bounded expression and test an actual roll before opening applications. |
+| ALLOWED_DOMAINS | Default knit.ac.in. Only an explicitly empty value enables non-KNIT manual profiles. Both request and redemption enforce this rule. |
+| ACADEMIC_YEAR_START_MONTH | Default 8 (August, IST). KNIT years advance on the first of this month. |
+| RECRUITMENT_RATE_LIMIT, REGISTER_LIMIT, REQUEST_LIMIT, CONNECT_LIMIT, REPORT_LIMIT | 600, 300, 40, 100, 30 per verified student and IP per ten minutes. Invalid attempts count. Independent student budgets keep a shared campus IP usable. |
+| IDEA_LIMIT, SUBSCRIBE_LIMIT, TRACK_LIMIT, SCAN_LIMIT | 120, 600, 300, 900 per IP per ten minutes. Anonymous ideas remain moderately capped. |
+| PASSWORD_LIMIT, OTP_LIMIT | 100 each per IP per ten minutes. Staff lockouts and authenticator limits also apply. |
+| MAGIC_LIMIT, REDEEM_LIMIT | 1200 and 2400 per IP per ten minutes to support shared networks. |
+| EMAIL_LIMIT | Four sends per email and IP in 15 minutes, with five times that across all IPs. Redemption allows 12 per pair and 60 per email. A blocked IP stops consuming the shared budget. |
+| SMTP_HOST, SMTP_PORT, SMTP_FROM | Host enables email. Default port 587. Supply an authorised sender. |
+| SMTP_USER, SMTP_PASSWORD | Optional authenticated SMTP credentials. |
+| SMTP_SECURE, SMTP_PLAIN | Use SMTP_SECURE=1 with implicit TLS, commonly port 465. Otherwise STARTTLS is required unless the operator explicitly permits plaintext for local testing. |
+| CONFIRM_APPLICANT | Enabled by default when SMTP is configured. Set 0 to suppress applicant confirmations. |
+| NEWS_PER_MINUTE | Shared newsletter send limit, default 30. |
+| RETENTION_DAYS, BACKUP_KEEP | Nightly application and idea retention defaults to 180 days. Keep 14 scheduled snapshots. The privacy notice is separately editable. |
+| CHROMIUM_PATH | Optional existing Chromium executable for Playwright. Otherwise use the Playwright installation. |
+
+## Deploy
+
+Back up first. Follow [deployment](docs/OPERATIONS.md#one-vps-production-deployment) and [upgrades](docs/OPERATIONS.md#upgrades). Set production DNS, HTTPS origin and secrets before starting Compose. Run `docker compose up -d --build`, then `docker compose exec maintenance npm run cli -- doctor`. An initial installation needs a scheduled-format backup before the age check passes.
+
+Existing installations should review old environment values, especially empty ALLOWED_DOMAINS. Migration 003 signs students out for email verification. New study years are computed in IST. For a repeated year use **Students** in the director panel.
+
+## Testing
+
+Use a disposable database ending in `_test`, a temporary media folder and a stopped worker. The [test commands](docs/OPERATIONS.md#testing-and-ci) enable open mode for the external-email test fixtures only.
+
+## Guides
+
+- [Architecture and extension guide](docs/ARCHITECTURE.md)
+- [Annual council handover](docs/COUNCIL-HANDOVER.md)
+- [Operations, privacy, backup and recovery](docs/OPERATIONS.md)
+- [Reference audit](docs/AUDIT.md) and [change history](docs/CHANGES.md)

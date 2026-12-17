@@ -1,0 +1,199 @@
+import { publicPage } from "../../lib/public-cache";
+import { Enhance } from "../enhance";
+import { cache, type ReactNode } from "react";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { existsSync } from "node:fs";
+import type { Metadata } from "next";
+import { z } from "zod";
+import { takeDraft } from "../../lib/retry";
+import { who } from "../../lib/auth";
+import { origin, local } from "../../lib/core";
+import { type Data, sql, one } from "../../lib/db";
+import { settings } from "../../lib/catalog";
+import {
+  Header,
+  Footer,
+  home,
+  events,
+  people,
+  ideas,
+  recruitment,
+  names,
+  blurbs,
+} from "../../lib/public";
+import { directory, resources, blog } from "../../lib/extensions";
+import { workspace } from "../../lib/editor";
+import { credentials, shell } from "../../lib/admin";
+import { Form, Field, type View } from "../../lib/ui";
+import { dashboard, signin, verification } from "../../lib/dashboard";
+type Props = {
+  params: Promise<{ path?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+const extra: Data = {
+  "/signin": "Student sign-in",
+  "/signin/code": "Enter your code",
+  "/dashboard": "Dashboard",
+  "/dashboard/profile": "Student profile",
+  "/dashboard/finder": "Co-founder profile",
+  "/connect": "Co-founder finder",
+  "/ideas/track": "Track an idea",
+};
+const read = cache(async (path: string) => {
+  const [, base, slug] = path.split("/"),
+    kind = base === "blog" ? "posts" : base;
+  const cached = await publicPage(path, (await cookies()).has("sid"));
+  const site = cached?.site ?? (await settings());
+  const item =
+    ["events", "posts", "startups"].includes(kind) && slug && path.split("/").length === 3
+      ? await one(
+          sql`select * from records where kind=${kind} and d->>'slug'=${slug} and d->>'published'='yes' and (kind<>'posts' or d->>'starts'<=${local()})`,
+        )
+      : undefined;
+  const title =
+    item?.d.title ||
+    item?.d.name ||
+    names[path] ||
+    extra[path] ||
+    ({ admin: "Council", verify: "Certificate verification", newsletter: "Newsletter" } as Data)[base];
+  return { title, item, site, lists: cached?.lists };
+});
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const path = "/" + ((await params).path || []).join("/"),
+    { title, item, site } = await read(path);
+  const full = (title || "Page not found") + " · E-Cell KNIT";
+  if (!names[path] && !item) return { title: full, robots: { index: false, follow: false } };
+  const description = (
+    item?.d.tagline ||
+    item?.d.description ||
+    item?.d.body ||
+    blurbs[path] ||
+    site.homepage.intro
+  ).slice(0, 200);
+  const url = origin() + path,
+    banner = existsSync("public/og-banner.png");
+  const images = [
+    {
+      url:
+        origin() + (item?.d.photo ? "/images/" + item.d.photo : banner ? "/og-banner.png" : "/knit.jpg"),
+      alt: title,
+      ...(!item?.d.photo && banner ? { width: 1200, height: 630 } : {}),
+    },
+  ];
+  return {
+    title: full,
+    description,
+    alternates: { canonical: url, types: { "application/rss+xml": origin() + "/rss.xml" } },
+    openGraph: {
+      url,
+      title: full,
+      siteName: "E-Cell KNIT",
+      type: item?.kind === "posts" ? "article" : "website",
+      description,
+      images,
+    },
+    twitter: { card: "summary_large_image", title: full, description, images },
+  };
+}
+export default async function Page({ params, searchParams }: Props) {
+  const segments = (await params).path || [],
+    path = "/" + segments.join("/"),
+    [base, k, key, proof] = segments;
+  if (
+    !z
+      .array(z.string().regex(/^[\w-]{1,120}$/))
+      .max(4)
+      .safeParse(segments).success
+  )
+    notFound();
+  const jar = await cookies(),
+    identity = await who(jar.get("sid")?.value || "");
+  const { title, item, site, lists } = await read(path);
+  const q: Data = Object.create(null);
+  for (const [name, val] of Object.entries(await searchParams))
+    if (typeof val === "string" && val.length <= 100 && /^[a-z]+$/.test(name)) q[name] = val;
+  if (q.parent && !z.uuid().safeParse(q.parent).success) notFound();
+  const v: View = { ...identity, path, site, lists, seed: jar.get("seed")?.value || "", query: q };
+  if (q.retry) v.draft = takeDraft(v.seed, jar.get("sid")?.value || "", path, q.retry);
+  let body: ReactNode;
+  if (base === "admin") {
+    if (v.student) notFound();
+    if (!v.admin) {
+      if (path !== "/admin" && !(path === "/admin/verify" && v.pending)) redirect("/admin");
+      body = credentials(v);
+    } else {
+      if (k === "verify") redirect("/admin");
+      if (proof) notFound();
+      body = await shell(v, k, k ? await workspace(v, k, key) : null);
+    }
+  } else if (!base) body = await home(v);
+  else {
+    if (!title) notFound();
+    if (path === "/team" || path === "/alumni") body = await people(base === "alumni", lists?.people);
+    else if (base === "events") body = await events(v, item);
+    else if (path === "/ideas") body = ideas(v);
+    else if (path === "/ideas/track")
+      body = (
+        <Form v={v} className="narrow panel" op="track" button="Check status">
+          <Field name="code" label="Tracking code" max={100} />
+        </Form>
+      );
+    else if (path === "/recruitment") body = await recruitment(v);
+    else if (path === "/privacy")
+      body = (
+        <section className="privacy-copy">
+          <p>{site.privacy.notice}</p>
+        </section>
+      );
+    else if (base === "signin") {
+      if (v.student) redirect("/dashboard");
+      body = signin(v);
+    } else if (base === "dashboard" || base === "connect") {
+      if (!v.student) redirect("/signin");
+      body = await dashboard(v);
+    } else if (["startups", "mentors", "sponsors"].includes(base)) body = await directory(v, item);
+    else if (base === "blog") body = await blog(v, item);
+    else if (base === "resources") body = await resources(v);
+    else if (base === "verify" && k && !key) body = await verification(k);
+    else if (
+      base === "newsletter" &&
+      ["confirm", "remove"].includes(k) &&
+      z.uuid().safeParse(key).success &&
+      proof
+    )
+      body = (
+        <Form
+          v={v}
+          op={[k, key, proof].join(":")}
+          button={k === "confirm" ? "Confirm subscription" : "Unsubscribe"}
+        />
+      );
+    else notFound();
+    body = (
+      <section className="wrap inner">
+        <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
+        <h1>
+          {path === "/team" ? "Our team" : path === "/recruitment" ? "Join the council" : title}
+          <span>.</span>
+        </h1>
+        {body}
+      </section>
+    );
+  }
+  return (
+    <>
+      <Header v={v} />
+      <main id="main">
+        {q.ok === "1" && (
+          <p className="wrap notice" role="status" aria-live="polite">
+            Changes saved.
+          </p>
+        )}
+        {body}
+      </main>
+      {base !== "admin" && <Footer v={v} />}
+      <Enhance home={path === "/"} scan={path === "/admin/attendance/scan" && !!v.admin} />
+    </>
+  );
+}

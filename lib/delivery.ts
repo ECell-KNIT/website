@@ -1,0 +1,84 @@
+import nodemailer from "nodemailer";
+import QRCode from "qrcode";
+import { sql, rows, one } from "./db";
+import { limit, open } from "./core";
+import type { Letter } from "./mail";
+import { attempt } from "./auth";
+const smtp = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT || 587),
+  secure: process.env.SMTP_SECURE === "1",
+  requireTLS: process.env.SMTP_SECURE !== "1" && process.env.SMTP_PLAIN !== "1",
+  auth: process.env.SMTP_USER
+    ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+    : undefined,
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 15000,
+  disableFileAccess: true,
+  disableUrlAccess: true,
+});
+// Probe the same TLS and authentication settings as the worker, without sending mail.
+export const verifySmtp = () => smtp.verify();
+export async function deliver(l: Letter) {
+  await smtp.sendMail({
+    from: process.env.SMTP_FROM,
+    to: l.to,
+    subject: l.subject,
+    text: l.body,
+    headers: l.unsubscribe
+      ? {
+          "List-Unsubscribe": "<" + l.unsubscribe + ">",
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+      : undefined,
+    attachments: l.ticket
+      ? [{ filename: "ticket.png", content: await QRCode.toBuffer(l.ticket) }]
+      : undefined,
+  });
+}
+// A crashed worker cannot run the catch block. Retire exhausted leases in the claim itself.
+export async function work(send = deliver) {
+  const j = await one<{
+    id: string;
+    payload: string;
+    attempts: number;
+    state: string;
+    created: Date;
+    category: string;
+  }>(sql`update jobs set
+    state=case when attempts>=6 then 'Failed' else 'Sending' end,
+    failure=case when attempts>=6 then 'Delivery attempts exhausted.' else failure end,
+    attempts=case when attempts>=6 then attempts else attempts+1 end,
+    available=now()+interval '3 minutes'
+ where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by available,id for update skip locked limit 1) returning *`);
+  if (!j) return false;
+  if (j.state === "Failed") return true;
+  try {
+    const l: Letter = JSON.parse(open(j.payload));
+    const cancelled =
+      (l.subscriber &&
+        !(await one(sql`select id from subscribers where id=${l.subscriber} and confirmed`))) ||
+      (j.category === "Student sign-in" && Date.now() - Number(j.created) > 900000);
+    if (
+      !cancelled &&
+      l.subscriber &&
+      !(await attempt("newsletter-sends", limit("NEWS_PER_MINUTE", 30), 60))
+    ) {
+      await rows(
+        sql`update jobs set state='Queued',attempts=attempts-1,available=now()+interval '60 seconds' where id=${j.id}`,
+      );
+      return true;
+    }
+    if (!cancelled) await send(l);
+    await rows(
+      sql`update jobs set state=${cancelled ? "Skipped" : "Sent"},payload=null,failure=null where id=${j.id}`,
+    );
+  } catch {
+    const failed = j.attempts >= 6;
+    await rows(
+      sql`update jobs set state=${failed ? "Failed" : "Queued"},failure='Delivery failed. Check mail settings.',available=now()+${15 * 2 ** j.attempts}*interval '1 second' where id=${j.id}`,
+    );
+  }
+  return true;
+}

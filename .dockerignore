@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env*
+private
+backups
+test-results
+playwright-report
+*.tsbuildinfo
+*.knit

@@ -1,0 +1,477 @@
+import { currentStudent } from "./identity";
+import type { Student } from "./db";
+import { z } from "zod";
+import { can, type Outcome } from "./auth";
+import { check, local, moment, sections, id, text, ist, sign, origin } from "./core";
+import { sql, rows, one, get, update, add, list, lock, type Item, type Admin, type Data } from "./db";
+import { mail } from "./mail";
+import { photo, file, pdf } from "./media";
+import {
+  ordered,
+  catalog,
+  state,
+  overlap,
+  branches,
+  settings,
+  validate,
+  photos,
+  repeat,
+  isSetting,
+  visible,
+  inbox,
+} from "./catalog";
+
+// Quote every value and neutralize spreadsheet formula prefixes.
+export const csvCell = (value: string) =>
+  '"' + (/^[\t\r\n]|^\s*[=+@-]/.test(value) ? "'" : "") + value.replaceAll('"', '""') + '"';
+
+// Merge historical question headers while preserving each submitted snapshot.
+export function csv(items: Item[], currentYears = new Map<string, string>()) {
+  const answers = (record: Item): Data => JSON.parse(record.d.answers || "{}");
+  const prompts = [...new Set(items.flatMap((record) => Object.keys(answers(record))))];
+  const line = (cells: string[]) => cells.map((value) => csvCell(value || "")).join(",");
+  const out = [
+    line([
+      "Name",
+      "Email",
+      "Roll",
+      "Branch",
+      "Year",
+      "Current year",
+      "Role",
+      "Round or event",
+      "Status",
+      ...prompts,
+      "Created (IST)",
+      "Attendance time (IST)",
+    ]),
+  ];
+  for (const record of items.sort((left, right) => +left.created - +right.created)) {
+    const data = record.d;
+    const responses = answers(record);
+    out.push(
+      line([
+        data.name,
+        data.email,
+        data.roll,
+        data.branch,
+        data.year,
+        currentYears.get(record.owner || "") || "",
+        data.role,
+        data.title,
+        data.status,
+        ...prompts.map((prompt) => (Object.hasOwn(responses, prompt) ? responses[prompt] : "")),
+        ist(record.created),
+        data.checked ? ist(data.checked) : "",
+      ]),
+    );
+  }
+  return new Response(out.join("\r\n"), {
+    headers: {
+      "Content-Type": "text/csv;charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": 'attachment; filename="council.csv"',
+    },
+  });
+}
+
+// Share the same permission-scoped selection for tables and exports.
+export async function filtered(kind: string, filters: Data, source?: Item[]) {
+  const search = text(100, 0)
+    .parse(filters.q || "")
+    .toLowerCase();
+  const results =
+    source ?? (await list(kind, filters.parent ? sql`parent=${id.parse(filters.parent)}` : sql`true`));
+  return results.filter(
+    (record) =>
+      (!filters.parent || record.parent === filters.parent) &&
+      (!filters.status || state(record) === filters.status) &&
+      (!search ||
+        Object.entries(record.d).some(
+          ([key, value]) =>
+            !["ticket", "tracking", "photo", "thumb", "pdf"].includes(key) &&
+            value.toLowerCase().includes(search),
+        )) &&
+      (!filters.group || record.d.group === filters.group) &&
+      (!filters.role || record.d.role === filters.role) &&
+      (!filters.date || local(record.created).startsWith(filters.date)),
+  );
+}
+
+// A gallery requires both publication flags and an event that has ended.
+export const galleryBadge = (event: Item, photoEntry: Item) =>
+  event.d.published !== "yes"
+    ? "Hidden: event is unpublished"
+    : event.d.ends > local()
+      ? "Hidden: event has not ended"
+      : photoEntry.d.published !== "yes"
+        ? "Hidden: photo is private"
+        : "Visible";
+
+// Bind the ticket to a single registration and its random secret.
+export const ticket = (record: Item) =>
+  record.id + "." + sign("ticket:" + record.id + ":" + record.d.ticket);
+export async function confirmSeat(registration: Item) {
+  await mail(
+    registration.d.email,
+    "Registration confirmed",
+    registration.d.title + "\nShow the attached QR ticket at check-in. Your dashboard also has a copy.",
+    { ticket: ticket(registration) },
+  );
+}
+// Call with the event locked, in the same transaction that freed the seats.
+export async function promote(eventId: string, seats = 1) {
+  const waiting = await rows(
+    sql`select * from records where kind='attendance' and parent=${eventId}
+      and d->>'status'='Waitlisted' order by created,pos,id limit ${seats} for update`,
+  );
+  for (const registration of waiting)
+    await confirmSeat(await update(registration, { ...registration.d, status: "Confirmed" }));
+}
+
+// Only the holder of this signed subscription link can opt out.
+export function unsubscribe(subscriber: { id: string; secret: string }) {
+  return (
+    origin() + "/newsletter/remove/" + subscriber.id + "/" + sign("unsubscribe:" + subscriber.secret)
+  );
+}
+
+// Authorize each council action against the locked session and record revision.
+export async function manage(
+  admin: Admin,
+  parts: string[],
+  fields: Data,
+  form: FormData,
+): Promise<Outcome | Response> {
+  const [, action, kind, key, revision] = parts;
+  check(Object.hasOwn(sections, kind) && can(admin, kind));
+  const to = "/admin/" + kind;
+  const allowed = (permission: string) => check(can(admin, kind, permission));
+  if (action === "export") {
+    allowed("export");
+    check(["applications", "attendance", "ideas"].includes(kind));
+    const selected = z.array(id).parse(form.getAll("selected"));
+    let items = await filtered(kind, fields);
+    if (selected.length) items = items.filter((row) => selected.includes(row.id));
+    if (kind === "ideas")
+      return new Response(
+        [
+          ["Title", "Concept", "Email", "Status", "Created (IST)"],
+          ...items.map((record) => [
+            record.d.title,
+            record.d.concept,
+            record.d.email,
+            record.d.status,
+            ist(record.created),
+          ]),
+        ]
+          .map((row) => row.map(csvCell).join(","))
+          .join("\r\n"),
+        {
+          headers: {
+            "Content-Type": "text/csv;charset=utf-8",
+            "Content-Disposition": "attachment; filename=ideas.csv",
+            "Cache-Control": "private, no-store",
+          },
+        },
+      );
+    // Keep the original year and display today's value separately for council exports.
+    const years = new Map<string, string>();
+    for (const student of await rows<Student>(
+      sql`select * from students where id in (select owner from records where kind=${kind})`,
+    )) {
+      const member = currentStudent(student);
+      if (member) years.set(student.id, member.alumni ? "Alumni" : String(member.year || ""));
+    }
+    return csv(items, years);
+  }
+  check(kind !== "jobs");
+  if (kind === "rounds") await lock("rounds");
+  if (isSetting(kind)) await lock(kind);
+  if (kind !== "students")
+    await rows(sql`insert into activity(staff,section,action) values(${admin.id},${kind},${action})`);
+  if (kind === "students") {
+    check(admin.role === "director" && action === "offset");
+    allowed("edit");
+    const student = await one<Student>(sql`select * from students where id=${id.parse(key)} for update`);
+    const offset = z
+      .string()
+      .regex(/^(0|-[1-9]|-10)$/)
+      .transform(Number)
+      .parse(fields.offset);
+    check(
+      student?.program && currentStudent({ ...student, year_offset: offset }),
+      "Choose a valid repeat-year offset.",
+      400,
+    );
+    await rows(sql`update students set year_offset=${offset} where id=${key}`);
+    await rows(
+      sql`insert into activity(staff,section,action) values(${admin.id},'students',${"Year offset " + student.id + " " + student.year_offset + " to " + offset})`,
+    );
+    return { to: to + "?q=" + student.roll + "&ok=1" };
+  }
+  if (action === "order") {
+    allowed("edit");
+    check(ordered.includes(kind));
+    await lock("order:" + kind);
+    const ids = z.array(id).parse(form.getAll("item"));
+    const all = await list(kind);
+    check(
+      ids.length === all.length &&
+        new Set(ids).size === all.length &&
+        all.every((record) => ids.includes(record.id)),
+      "List changed. Reload before ordering.",
+      409,
+    );
+    for (const [index, recordId] of ids.entries())
+      await rows(sql`update records set pos=${index + 1} where id=${recordId} returning kind,d`);
+    return { to };
+  }
+  if (action === "scan") {
+    allowed("edit");
+    check(kind === "attendance");
+    const event = await get("events", id.parse(key), true);
+    check(event && event.d.published === "yes" && event.d.mode === "Internal");
+    const now = Date.now();
+    const margin = 2 * 3600000;
+    check(
+      now >= +moment(event.d.starts) - margin && now < +moment(event.d.ends) + margin,
+      "Outside the check-in window. Check in from two hours before start until two hours after end.",
+      400,
+    );
+    const input = text(120).parse(fields.lookup);
+    const registration = await one(
+      sql`select * from records where parent=${key} and kind='attendance' and (d->>'roll'=${input.toUpperCase()} or id::text=${input.split(".")[0]}) for update`,
+    );
+    check(
+      registration &&
+        registration.d.status === "Confirmed" &&
+        (!input.includes(".") || ticket(registration) === input) &&
+        (registration.d.roll === input.toUpperCase() || ticket(registration) === input),
+      "Ticket invalid, already checked in or not confirmed.",
+      400,
+    );
+    await update(registration, { ...registration.d, status: "Attended", checked: local() });
+    return { to: to + "/scan?parent=" + key + "&ok=1" };
+  }
+  const item = key === "new" ? undefined : await get(kind, id.parse(key), true);
+  if (key !== "new")
+    check(
+      item && String(item.revision) === revision,
+      "This entry changed. Reload before continuing.",
+      409,
+    );
+  if (action === "delete") {
+    allowed("delete");
+    check(item && !isSetting(kind) && !["attendance", "reports"].includes(kind));
+    if (kind === "events") await rows(sql`delete from records where kind='gallery' and parent=${key}`);
+    await rows(sql`delete from records where id=${key}`);
+    return { to };
+  }
+  allowed(item || isSetting(kind) ? "edit" : "create");
+  if (action === "undo") {
+    check(kind === "attendance" && item && item.d.status === "Attended");
+    check(!item.d.certificate, "Cannot undo after certificate release.", 409);
+    const data = { ...item.d };
+    delete data.checked;
+    await update(item, { ...data, status: "Confirmed" });
+    return { to: to + "?parent=" + item.parent };
+  }
+  if (action === "release") {
+    check(kind === "attendance" && item && item.d.status === "Attended");
+    const event = await get("events", item.parent!);
+    check(event && event.d.ends <= local(), "The event has not ended.", 400);
+    await rows(
+      sql`update records set d=d||jsonb_build_object('certificate',replace(gen_random_uuid()::text,'-','')),revision=revision+1 where kind='attendance' and parent=${event.id} and d->>'status'='Attended' and not (d ? 'certificate') returning kind,d`,
+    );
+    return { to: to + "?parent=" + event.id };
+  }
+  if (action === "send") {
+    allowed("export");
+    check(
+      kind === "posts" && item && visible(item) && process.env.SMTP_HOST && !item.d.sent,
+      "Check publication, SMTP and prior sends.",
+      400,
+    );
+    for (const subscriber of await rows<{ email: string; id: string; secret: string }>(
+      sql`select * from subscribers where confirmed`,
+    )) {
+      await mail(
+        subscriber.email,
+        "Founder stories",
+        item.d.title +
+          "\n" +
+          origin() +
+          "/blog/" +
+          item.d.slug +
+          "\n\nUnsubscribe: " +
+          unsubscribe(subscriber),
+        {
+          subscriber: subscriber.id,
+          unsubscribe:
+            origin() +
+            "/unsubscribe?id=" +
+            subscriber.id +
+            "&proof=" +
+            sign("unsubscribe:" + subscriber.secret),
+        },
+      );
+    }
+    await update(item, { ...item.d, sent: local() });
+    return { to };
+  }
+  if (action === "transition") {
+    check(kind === "rounds" && item);
+    const data = { ...item.d };
+    const roundState = state(item);
+    if (roundState === "Draft") {
+      await overlap(data, key);
+      check(data.ends > local(), "Choose a future deadline.", 400);
+      data.state = "Active";
+    } else if (roundState === "Scheduled") data.state = "Draft";
+    else if (roundState === "Open") {
+      check(data.starts < local(), "Wait until the next minute before closing.", 400);
+      data.ends = local();
+    } else {
+      check(
+        roundState === "Closed" && (data.results || data.link),
+        "Save results or a results link first.",
+        400,
+      );
+      data.state = "Results released";
+    }
+    await update(item, data);
+    return { to };
+  }
+  check(action === "save" && Object.hasOwn(catalog, kind) && (!inbox.includes(kind) || item));
+  const data = validate(kind, fields, branches(await settings()));
+  let parent = item?.parent ?? null;
+  if (kind === "rounds") {
+    Object.assign(data, repeat(form));
+    data.state = item?.d.state || "Draft";
+    if (item && state(item) === "Results released")
+      check(
+        (data.results || data.link) && data.ends <= local(),
+        "Released results require text or a link and a past deadline.",
+        400,
+      );
+    if (item && item.d.state !== "Draft" && state(item) !== "Scheduled")
+      check(
+        item.d.starts === data.starts && (state(item) === "Open" || data.ends <= local()),
+        "A started round cannot be moved or reopened.",
+        400,
+      );
+    if (data.state === "Active") await overlap(data, item?.id || null);
+  }
+  if (kind === "startups") {
+    const ids = z
+      .array(id)
+      .max(50)
+      .parse(
+        Object.keys(fields)
+          .filter((field) => field.startsWith("person") && fields[field] === "yes")
+          .map((field) => field.slice(6)),
+      );
+    for (const field of ids) {
+      const founder = await get("people", field);
+      check(founder && (can(admin, "people") || visible(founder)));
+    }
+    data.people = ids.join(",");
+    check(data.founders || data.people, "Add at least one founder.", 400);
+  }
+  if (kind === "posts" && item?.d.sent) data.sent = item.d.sent;
+  let vacancies = 0;
+  if (kind === "events" && item) {
+    const registrations = await list("attendance", sql`parent=${key}`);
+    const occupied = registrations.filter(
+      (registration) => registration.d.status !== "Waitlisted",
+    ).length;
+    if (registrations.length)
+      check(
+        data.mode === "Internal" && Number(data.capacity) >= occupied,
+        "Keep internal registration and enough seats for confirmed students.",
+        400,
+      );
+    if (registrations.length > occupied && Number(data.capacity) > Number(item.d.capacity))
+      vacancies = Number(data.capacity) - occupied;
+    if (registrations.some((registration) => registration.d.certificate))
+      check(data.ends <= local(), "Certificates have already been released.", 400);
+  }
+  if (photos.includes(kind) || kind === "resources") {
+    await lock("files");
+    const document = kind === "resources";
+    const upload = file(form, "asset");
+    if (upload) {
+      if (document) data.pdf = await pdf(upload);
+      else
+        Object.assign(
+          data,
+          await photo(Buffer.from(await upload.arrayBuffer()), ["people", "mentors"].includes(kind)),
+        );
+    } else if (!fields.clear && item)
+      for (const field of ["photo", "thumb", "pdf"]) if (item.d[field]) data[field] = item.d[field];
+    if (document) {
+      check(data.pdf || data.link, "Attach a PDF or enter a link.", 400);
+      const category = await get("categories", data.category);
+      check(category && (can(admin, "categories") || visible(category)));
+      parent = data.category;
+      delete data.category;
+    }
+  }
+  if (item && inbox.includes(kind)) {
+    if (kind === "applications") check(item.d.status !== "Withdrawn");
+    if (kind === "ideas") {
+      parent = null;
+      if (data.event) {
+        const event = await get("events", data.event);
+        check(event && visible(event), "Choose a published event.", 400);
+        parent = event.id;
+        delete data.event;
+      }
+    }
+    if (kind === "requests") {
+      if (data.status !== "Declined") check(data.slot > local(), "Choose a future time.", 400);
+      await mail(
+        item.d.email,
+        "Mentor session update",
+        item.d.title + " · " + data.status + " · " + ist(data.slot),
+      );
+    }
+    if (kind === "reports" && ["Suspend listing", "Reinstate listing"].includes(data.status)) {
+      await rows(
+        sql`update students set suspended=${data.status === "Suspend listing"} where id=${item.peer}`,
+      );
+    }
+    await update(item, { ...item.d, ...data }, parent);
+  } else {
+    const saved = item ? await update(item, data, parent) : await add(kind, data, null, parent);
+    if (kind === "events") {
+      for (const photoEntry of await list("gallery", sql`parent=${saved.id}`)) {
+        if (fields["remove" + photoEntry.id]) {
+          allowed("delete");
+          await rows(sql`delete from records where id=${photoEntry.id}`);
+        } else if (fields["caption" + photoEntry.id] !== undefined)
+          await update(photoEntry, {
+            ...photoEntry.d,
+            caption: text(240, 0).parse(fields["caption" + photoEntry.id]),
+            published: fields["show" + photoEntry.id] === "yes" ? "yes" : "",
+          });
+      }
+      const galleryFile = file(form, "gallery");
+      if (galleryFile)
+        await add(
+          "gallery",
+          {
+            ...(await photo(Buffer.from(await galleryFile.arrayBuffer()))),
+            caption: text(240, 0).parse(fields.caption || ""),
+            published: fields.show === "yes" ? "yes" : "",
+          },
+          null,
+          saved.id,
+        );
+      if (vacancies > 0) await promote(saved.id, vacancies);
+      if (galleryFile) return { to: to + "/" + saved.id };
+    }
+  }
+  return { to: to + "?ok=1" };
+}

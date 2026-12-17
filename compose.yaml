@@ -1,0 +1,80 @@
+name: knit
+x-service: &service
+  build: .
+  image: knit-council:local
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://knit:${POSTGRES_PASSWORD:?set a URL-safe database password}@db:5432/knit
+    BIND: 0.0.0.0
+    PORT: "3000"
+    TRUST_PROXY: "1"
+    LOCAL_HTTP: "0"
+    DATA_DIR: /data
+    BACKUP_DIR: /backups
+  init: true
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  volumes:
+    - media:/data
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: knit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: knit
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "knit"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    command: ["postgres","-c","log_min_error_statement=panic","-c","log_parameter_max_length_on_error=0","-c","log_error_verbosity=terse"]
+  migrate:
+    <<: *service
+    restart: "no"
+    command: ["npm","run","migrate"]
+  app:
+    <<: *service
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    <<: *service
+    command: ["npm","run","worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  maintenance:
+    <<: *service
+    volumes:
+      - media:/data
+      - archives:/backups
+    command: ["sh","nightly.sh"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    ports: ["80:80","443:443","443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - caddy:/config
+    depends_on: [app]
+volumes:
+  database:
+  media:
+  archives:
+  tls:
+  caddy:

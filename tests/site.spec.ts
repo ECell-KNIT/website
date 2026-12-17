@@ -1,0 +1,549 @@
+import { test, expect, type Page } from "@playwright/test";
+import { ticket } from "../lib/manage";
+import { randomBytes } from "node:crypto";
+import { digest, seal, open, totp, local, token } from "../lib/core";
+import { pool, sql, rows, one, add, get, update } from "../lib/db";
+import { demo } from "../lib/maintenance";
+const secret = randomBytes(20),
+  password = token();
+test.beforeAll(async () => {
+  if (!new URL(process.env.DATABASE_URL!).pathname.endsWith("_test"))
+    throw Error("Requires _test database");
+  await pool.query(
+    "truncate records,students,admins,jobs,buckets,receipts,challenges,subscribers restart identity cascade",
+  );
+  await demo(true);
+  await rows(
+    sql`insert into admins(username,password,device,role) values('operator',${await digest(password)},${seal(secret.toString("hex"))},'director')`,
+  );
+  const published = "yes";
+  await add("posts", {
+    title: "Safe story",
+    slug: "safe-story",
+    published,
+    author: "Author",
+    tags: "Test",
+    starts: local(Date.now() - 3600000),
+    body: "**Founder** <script>alert(1)</script>",
+  });
+  await add("startups", {
+    name: "Venture",
+    tagline: "Tagline",
+    slug: "venture",
+    founders: "Founder",
+    people: "",
+    sector: "Education",
+    stage: "Prototype",
+    founded: "2025",
+    description: "About",
+    published,
+  });
+  await add("sponsors", { name: "Partner", level: "Supporter", published });
+  await add("mentors", { name: "Speaker", expertise: "Design", bio: "Test bio", published });
+  const c = await add("categories", { name: "Funding", published });
+  await add(
+    "resources",
+    {
+      title: "Past grant",
+      type: "Funding scheme",
+      deadline: local(Date.now() - 3600000),
+      link: "https://example.org",
+      published,
+    },
+    null,
+    c.id,
+  );
+});
+test.afterAll(async () => {
+  await pool.end();
+});
+const submit = (p: Page) => p.locator('form button[type="submit"]').first().click();
+test("public mobile pages, dark artwork, metadata, responsive navigation and no script leaks", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(page.url() + " " + e.message));
+  page.on("console", (e) => {
+    if (e.type() === "error") errors.push(e.text().slice(0, 200));
+  });
+  for (const url of [
+    "/",
+    "/events",
+    "/events/demo-workshop",
+    "/team",
+    "/alumni",
+    "/ideas",
+    "/ideas/track",
+    "/recruitment",
+    "/privacy",
+    "/startups",
+    "/startups/venture",
+    "/mentors",
+    "/sponsors",
+    "/blog",
+    "/blog/safe-story",
+    "/resources",
+  ]) {
+    const r = await page.goto(url);
+    expect(r?.status()).toBe(200);
+    expect(r?.headers()["content-security-policy"]).toContain("nonce-");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    if (url === "/") {
+      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Play animation");
+      await page.locator(".motion").click();
+      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Pause animation");
+      await page.locator(".questions summary").click();
+      await expect(page.locator(".questions p")).toBeVisible();
+      await page.locator(".menu").click();
+      await expect(page.locator("#nav")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#nav")).toBeHidden();
+      await expect(page.locator(".next-event")).toContainText("First pitch");
+      expect(await page.evaluate(() => document.fonts.check("16px Space"))).toBe(true);
+    }
+    if (url === "/resources") await expect(page.locator("main")).toContainText("Closed");
+    if (url === "/blog/safe-story") await expect(page.locator(".story strong")).toHaveText("Founder");
+    if (url === "/events/demo-workshop")
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /First pitch/);
+  }
+  expect(errors).toEqual([]);
+});
+test("no JavaScript navigation, anonymous submission and tracking", async ({ browser }) => {
+  const p = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 720 } });
+  await p.goto("/");
+  await p.getByText("Idea Notebook", { exact: true }).click();
+  await p.fill('[name="title"]', "Pitch");
+  await p.fill("textarea", "x\n" + "a".repeat(2498));
+  await submit(p);
+  await expect(p.locator("h2")).toContainText("Idea received");
+  const code = (await p.locator("h2").innerText()).split(" ").at(-1)!;
+  await p.locator(".btn").click();
+  await p.fill('[name="code"]', code);
+  await submit(p);
+  await expect(p.locator("h2")).toHaveText("Received");
+  await p.close();
+});
+test("rejects cross-origin, traps bots and refuses duplicate submissions", async ({ page }) => {
+  await page.goto("/ideas");
+  const data = await page
+    .locator("form")
+    .evaluate(
+      (form) => Object.fromEntries(new FormData(form as HTMLFormElement)) as Record<string, string>,
+    );
+  const post = (origin: string, website: string) =>
+    page.request.post("/submit", {
+      headers: { origin },
+      form: { ...data, title: "Idea", concept: "Text", website },
+    });
+  expect((await post("https://wrong.example", "")).status()).toBe(403);
+  expect((await post(process.env.ORIGIN!, "bot")).status()).toBe(403);
+  expect((await post(process.env.ORIGIN!, "")).status()).toBe(200);
+  expect((await post(process.env.ORIGIN!, "")).status()).toBe(409);
+});
+test("student code, application edits, registration, PDF, public verification and isolation", async ({
+  page,
+}) => {
+  await page.goto("/signin");
+  const email = "profile@example.org";
+  await page.fill("[name=email]", email);
+  await submit(page);
+  await expect(page).toHaveURL(/signin\/code/);
+  const job = await one<{ payload: string }>(
+    sql`select payload from jobs where category='Student sign-in' order by id desc limit 1`,
+  );
+  const code = JSON.parse(open(job!.payload)).body.split(" is ")[1].split(".")[0];
+  await page.fill("[name=email]", email);
+  await page.fill("[name=code]", code);
+  await submit(page);
+  await expect(page).toHaveURL(/dashboard\/profile/);
+  await page.fill("[name=name]", "Student One");
+  await page.fill("[name=roll]", "25204");
+  await page.selectOption("[name=branch]", "CSE");
+  await page.selectOption("[name=year]", "2");
+  await submit(page);
+  await expect(page.locator("main")).toContainText("25204");
+  await page.goto("/recruitment");
+  await page.selectOption("[name=role]", "Events");
+  await submit(page);
+  await page.getByText("Edit application").click();
+  await page.selectOption("[name=role]", "Design");
+  await submit(page);
+  await expect(page.locator("main")).toContainText("Design");
+  await page.goto("/events/demo-workshop");
+  await submit(page);
+  await expect(page.locator(".ticket")).toBeVisible();
+  const i = (await one(sql`select * from records where kind='attendance'`))!;
+  await page.addScriptTag({ url: "/qr.js" });
+  const scanned = await page.locator(".ticket").evaluate(async (el) => {
+    const img = el as HTMLImageElement;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const read = (
+      window as unknown as { jsQR: (data: Uint8ClampedArray, w: number, h: number) => { data: string } }
+    ).jsQR;
+    return read(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+      .data;
+  });
+  expect(scanned).toBe(ticket(i));
+  const e = (await get("events", i.parent!))!;
+  await update(e, { ...e.d, starts: local(Date.now() - 7200000), ends: local(Date.now() - 60000) });
+  const certificate = randomBytes(16).toString("hex");
+  await update(i, { ...i.d, status: "Attended", checked: local(), certificate });
+  const file = await page.request.get("/download/" + i.id);
+  expect(file.status()).toBe(200);
+  expect((await file.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  await page.goto("/verify/" + certificate);
+  await expect(page.locator("main")).toContainText("Student One");
+  await page.goto("/admin");
+  await expect(page.locator("main")).not.toContainText("Overview");
+  await page.context().clearCookies();
+  expect((await page.request.get("/download/" + i.id)).status()).toBe(404);
+});
+test("pending session excluded, council editors and CSV", async ({ page }) => {
+  await page.goto("/admin");
+  await page.fill("[name=username]", "operator");
+  await page.fill("[name=password]", password);
+  await submit(page);
+  await expect(page).toHaveURL(/admin\/verify/);
+  const r = await page.request.get("/admin/people", { maxRedirects: 0 });
+  expect([307, 308]).toContain(r.status());
+  await page.fill("[name=code]", totp(secret, Math.floor(Date.now() / 30000)));
+  await submit(page);
+  await expect(page.locator("h1")).toContainText("Overview");
+  for (const k of [
+    "people",
+    "events",
+    "rounds",
+    "applications",
+    "ideas",
+    "attendance",
+    "reports",
+    "requests",
+    "categories",
+    "resources",
+    "mentors",
+    "jobs",
+    "contact",
+    "homepage",
+    "privacy",
+    "academic",
+    "impact",
+    "sponsors",
+    "startups",
+    "posts",
+    "faqs",
+    "announcements",
+  ]) {
+    await page.goto("/admin/" + k);
+    await expect(page.locator("h1")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+  await page.goto("/admin/people/new");
+  await page.selectOption("[name=group]", "Professor in charge");
+  await expect(page.locator("[name=graduation]")).toBeHidden();
+  await page.selectOption("[name=group]", "Alumni");
+  await expect(page.locator("[name=graduation]")).toBeVisible();
+  await page.selectOption("[name=group]", "Team");
+  await page.fill("[name=name]", "Member");
+  await page.fill("[name=post]", "Lead");
+  await page.selectOption("[name=branch]", "CSE");
+  await page.selectOption("[name=year]", "2");
+  await page.setInputFiles("[name=asset]", "public/knit.jpg");
+  await expect(page.getByAltText("Photo preview")).toBeVisible();
+  await page.locator(".editor button[type=submit]").click();
+  await expect(page.locator("main")).toContainText("Member");
+  await page.goto("/admin/rounds/new");
+  await page.getByText("Add question", { exact: true }).click();
+  await expect(page.locator("[name=prompt]")).toBeVisible();
+  await page.fill("[name=title]", "Second round");
+  await page.fill("[name=notice]", "Invitation");
+  await page.fill("[name=starts]", local(Date.now() + 86400000 * 5));
+  await page.fill("[name=ends]", local(Date.now() + 86400000 * 6));
+  await page.fill("[name=roleName]", "Events");
+  await page.fill("[name=prompt]", "Tell us why");
+  await page.selectOption("[name=answerType]", "Single choice");
+  await page.fill("[name=choices]", "Yes, No");
+  await page.getByText("Save draft", { exact: true }).click();
+  await expect(page.locator("main")).toContainText("Second round");
+  await page.getByText("Second round", { exact: false }).first().click();
+  await expect(page.getByRole("textbox", { name: "Choices, separated by commas" })).toHaveValue(
+    "Yes, No",
+  );
+  await page.goto("/admin/applications");
+  if (await page.locator("[name=selected]").count()) {
+    const download = page.waitForEvent("download");
+    await page.getByText("Export CSV").click();
+    expect((await download).suggestedFilename()).toBe("council.csv");
+  }
+});
+test("health, metadata feeds, unauthorised and missing routes", async ({ request }) => {
+  for (const path of [
+    "/healthz",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/rss.xml",
+    "/favicon.ico",
+    "/site.css",
+  ]) {
+    const r = await request.get(path);
+    expect(r.status()).toBe(200);
+    expect(r.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    if (path === "/healthz") expect(await r.text()).toBe("ok");
+    if (path === "/sitemap.xml") {
+      expect(await r.text()).toContain("demo-workshop");
+      expect(await r.text()).not.toContain("/admin");
+    }
+    if (path === "/rss.xml") expect(await r.text()).toContain("Safe story");
+  }
+  expect((await request.get("/missing")).status()).toBe(404);
+  expect((await request.get("/connect", { maxRedirects: 0 })).status()).toBe(307);
+  expect((await request.delete("/ideas")).status()).toBe(405);
+});
+test("desktop visual shell and unique public navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  for (const url of [
+    "/",
+    "/ideas",
+    "/events",
+    "/recruitment",
+    "/team",
+    "/blog",
+    "/resources",
+    "/mentors",
+    "/sponsors",
+    "/startups",
+  ]) {
+    await page.goto(url);
+    await page.evaluate(() => document.fonts.ready);
+    const links = await page
+      .locator("a[href]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+    const duplicates = links.filter((s, i) => links.indexOf(s) !== i);
+    expect(duplicates).toEqual(url === "/" ? ["/events"] : []);
+    if (url === "/") {
+      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Play animation");
+      await expect(page.locator("canvas")).toBeVisible();
+    }
+    if (process.env.REVIEW_DIR && (url === "/" || url === "/ideas"))
+      await page.screenshot({
+        path: process.env.REVIEW_DIR + (url === "/" ? "home" : "ideas") + ".png",
+      });
+  }
+});
+test("production cache headers separate assets, pages and protected media", async ({ request }) => {
+  const page = await request.get("/ideas");
+  expect(page.headers()["cache-control"]).toContain("no-store");
+  const chunk = (await page.text()).match(/\/_next\/static\/[^"]+?\.js/)![0];
+  const cache = async (path: string) => (await request.get(path)).headers()["cache-control"];
+  expect.soft(await cache(chunk)).toMatch(/public.*immutable/);
+  expect.soft(await cache("/site.css?v=2")).toMatch(/public.*max-age=0/);
+  expect(await cache("/download/missing")).toContain("no-store");
+  const { store } = await import("../lib/media");
+  const photo = await store(Buffer.from("image"));
+  const item = await add("people", {
+    name: "Faculty",
+    post: "Head",
+    group: "Professor in charge",
+    photo,
+    published: "yes",
+  });
+  const url = "/images/" + photo;
+  expect.soft(await cache(url)).toContain("public");
+  await update(item, { ...item.d, published: "" });
+  const denied = await request.get(url, { headers: { "If-None-Match": "*" } });
+  expect(denied.status()).toBe(404);
+  expect(denied.headers()["cache-control"]).toContain("no-store");
+  const { session } = await import("../lib/auth");
+  const a = await one(sql`select id from admins where username='operator'`);
+  const cookie = (await session("", "admin", a!.id)).split(";")[0];
+  const preview = await request.get(url, { headers: { cookie } });
+  expect(preview.status()).toBe(200);
+  expect(preview.headers()["cache-control"]).toContain("no-store");
+});
+test("one campus network can exceed the old sign-in caps", async ({ request }) => {
+  const { formToken, sign } = await import("../lib/core");
+  const seed = token();
+  for (const [op, count] of [
+    ["magic", 12],
+    ["redeem", 30],
+  ] as const) {
+    const key = sign("attempt:" + op + ":" + sign("ip:127.0.0.1"));
+    await rows(sql`insert into buckets values(${key},${count},now()+interval '10 minutes')
+      on conflict(key) do update set n=excluded.n`);
+    const response = await request.post("/submit", {
+      headers: { origin: process.env.ORIGIN!, cookie: "seed=" + seed },
+      form: { _csrf: formToken(seed, op), _op: op, email: "campus@example.org", code: "invalid" },
+      maxRedirects: 0,
+    });
+    expect.soft(response.status()).toBe(op === "magic" ? 303 : 403);
+  }
+});
+test("no-script validation returns to the right form with text intact and fresh credentials", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto("/ideas");
+  const concept = "Keep this <b>text</b> & a newline\n" + "x".repeat(2200);
+  await page.fill("[name=title]", "   ");
+  await page.fill("[name=concept]", concept);
+  await page.fill("[name=email]", "draft@example.org");
+  await submit(page);
+  const link = page.locator("a.btn");
+  await expect(link).toHaveAttribute("href", /^\/ideas\?/);
+  expect(await link.getAttribute("href")).not.toContain("draft@example.org");
+  await link.click();
+  await expect(page.locator("[name=concept]")).toHaveValue(concept);
+  await expect(page.locator("[name=email]")).toHaveValue("draft@example.org");
+  await page.fill("[name=title]", "Fixed");
+  await submit(page);
+  await expect(page.locator("h2")).toContainText("Idea received");
+  for (const [path, field, value, secret] of [
+    ["/signin/code", "email", "draft@example.org", "code"],
+    ["/admin", "username", "invalid-user", "password"],
+  ]) {
+    await page.goto(path);
+    await page.fill("[name=" + field + "]", value);
+    await page.fill("[name=" + secret + "]", "private-credential");
+    await submit(page);
+    expect(await page.content()).not.toContain("private-credential");
+    await page.locator("a.btn").click();
+    await expect(page.locator("[name=" + field + "]")).toHaveValue(value);
+    await expect(page.locator("[name=" + secret + "]")).toHaveValue("");
+  }
+  await page.close();
+});
+test("bulb limits per-frame paths and stays still while paused", async ({ page }) => {
+  await page.addInitScript(() => {
+    const p = CanvasRenderingContext2D.prototype;
+    const arc = p.arc,
+      clear = p.clearRect;
+    p.arc = function (...args) {
+      if (this.canvas.isConnected)
+        this.canvas.dataset.dots = String(Number(this.canvas.dataset.dots || 0) + 1);
+      arc.apply(this, args);
+    };
+    p.clearRect = function (...args) {
+      if (this.canvas.isConnected) {
+        this.canvas.dataset.frames = String(Number(this.canvas.dataset.frames || 0) + 1);
+        this.canvas.dataset.dots = "0";
+      }
+      clear.apply(this, args);
+    };
+  });
+  await page.goto("/");
+  const canvas = page.locator("canvas"),
+    motion = page.locator(".motion");
+  await expect(motion).toHaveAttribute("aria-label", "Play animation");
+  await expect(canvas).toHaveAttribute("data-frames", /\d+/);
+  await motion.click();
+  await expect.poll(async () => Number(await canvas.getAttribute("data-frames"))).toBeGreaterThan(3);
+  await motion.click();
+  const frames = await canvas.getAttribute("data-frames");
+  await page.waitForTimeout(150);
+  expect(await canvas.getAttribute("data-frames")).toBe(frames);
+  expect(Number(await canvas.getAttribute("data-dots"))).toBeLessThan(3000);
+});
+test("verified KNIT profile has only an editable display name without JavaScript", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  const email = "first.middle.258101@knit.ac.in";
+  await page.goto("/signin");
+  await page.fill("[name=email]", email);
+  await submit(page);
+  await expect(page).toHaveURL(/signin\/code/);
+  const job = await one<{ payload: string }>(
+    sql`select payload from jobs where category='Student sign-in' order by id desc limit 1`,
+  );
+  await page.fill("[name=email]", email);
+  await page.fill("[name=code]", JSON.parse(open(job!.payload)).body.split(" is ")[1].split(".")[0]);
+  await submit(page);
+  await expect(page.locator("main")).toContainText("258101 · B.Tech (Lateral Entry) · Civil");
+  await expect(page.locator("[name=roll],[name=branch],[name=year],[name=program]")).toHaveCount(0);
+  await page.fill("[name=name]", "Student Two");
+  await submit(page);
+  await expect(page.locator("main")).toContainText("Student Two");
+  await page.close();
+});
+test("anonymous cache never shares seeds, nonces or previews after unpublishing", async ({
+  browser,
+}) => {
+  const first = await browser.newPage(),
+    second = await browser.newPage();
+  const shown = await add("people", {
+    group: "Professor in charge",
+    name: "Temporary Faculty",
+    post: "Chair",
+    published: "yes",
+  });
+  const response = await first.goto("/team");
+  await expect(first.getByText("Temporary Faculty")).toBeVisible();
+  const other = await second.goto("/team");
+  expect(other!.headers()["content-security-policy"]).not.toBe(
+    response!.headers()["content-security-policy"],
+  );
+  const seed = async (p: Page) => (await p.context().cookies()).find((c) => c.name === "seed")!.value;
+  expect(await seed(first)).not.toBe(await seed(second));
+  await update(shown, { ...shown.d, published: "" });
+  await first.reload();
+  await expect(first.getByText("Temporary Faculty")).toHaveCount(0);
+  await first.close();
+  await second.close();
+});
+test("minified scanner reads a signed ticket from a simulated camera and checks in", async ({
+  page,
+}) => {
+  const { session } = await import("../lib/auth");
+  const { register } = await import("../lib/student");
+  const QRCode = (await import("qrcode")).default;
+  const { atomic } = await import("../lib/db");
+  const staff = (await one(sql`select id from admins where username='operator'`))!;
+  const sid = (await session("", "admin", staff.id)).split(";")[0].slice(4);
+  await page.context().addCookies([{ name: "sid", value: sid, url: process.env.ORIGIN! }]);
+  const student = (await one<import("../lib/db").Student>(
+    sql`insert into students(email,name,roll,branch,year) values('camera@example.org','Test','25321','Electrical',2) returning *`,
+  ))!;
+  const event = await add("events", {
+    title: "Scan",
+    slug: "scan",
+    venue: "Hall",
+    description: "Workshop",
+    starts: local(Date.now() - 3600000),
+    ends: local(Date.now() + 3600000),
+    published: "yes",
+    capacity: "10",
+    mode: "Internal",
+  });
+  const reg = await atomic(() => register(event.id, student));
+  const proof = ticket(reg);
+  const frame = await QRCode.toDataURL(proof, { width: 480 });
+  await page.addInitScript((url) => {
+    // Feed the real scanner a stream of QR frames instead of requiring physical hardware.
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 480;
+        const stream = canvas.captureStream(10);
+        const timer = setInterval(() => {
+          if (!stream.active) clearInterval(timer);
+          else canvas.getContext("2d")!.drawImage(image, 0, 0);
+        }, 100);
+        return stream;
+      },
+    });
+  }, frame);
+  const response = await page.goto("/admin/attendance/scan?parent=" + event.id);
+  expect(response?.headers()["permissions-policy"]).toContain("camera=(self)");
+  await page.waitForFunction(() => !!document.getElementById("scan")?.onclick);
+  await page.locator("#scan").click();
+  await expect(page.locator("[name=lookup]")).toHaveValue(proof);
+  await page.getByRole("button", { name: "Check in", exact: true }).click();
+  await expect.poll(async () => (await get("attendance", reg.id))?.d.status).toBe("Attended");
+});

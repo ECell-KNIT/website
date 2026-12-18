@@ -5,7 +5,7 @@
 | Need | Location |
 |---|---|
 | Public site | `/`, `/events`, `/team`, `/alumni`, `/ideas`, `/recruitment`, `/privacy` |
-| Discover | `/startups`, `/mentors`, `/resources`, `/blog`, `/sponsors`, `/rss.xml` |
+| Discover | `/startups`, `/mentors`, `/resources`, `/blog`, `/sponsors` |
 | Private student tools | `/signin`, `/dashboard`, `/dashboard/profile`, `/dashboard/finder`, `/connect` |
 | Council | `/admin`. Use the address directly. There is no public enrolment. |
 | Verification | `/ideas/track` accepts a private code by POST. `/verify/<code>` confirms a certificate. |
@@ -106,7 +106,7 @@ For a lost device, verify ownership independently. Run `npm run cli -- enroll-to
 
 ## Publishing and student workflows
 
-All council dates are India Standard Time. Date fields use local wall time in Asia/Kolkata. A start is inclusive and an end exclusive. User-facing times show IST. PostgreSQL service timestamps are converted on display. Machine feeds and snapshot names use protocol-standard timestamps.
+All council dates are India Standard Time. Date fields use local wall time in Asia/Kolkata. A start is inclusive and an end exclusive. User-facing times show IST. PostgreSQL service timestamps are converted on display. Snapshot names use protocol-standard timestamps.
 
 - **Overview** shows permission-filtered work counts. Use the sidebar for full lists. Filters narrow entries. On mobile open Menu and Filters. Select rows before Export CSV or leave the selection empty for the complete filter. Private CSV quotes every value and guards formula prefixes. Handle downloads as confidential records.
 - **Home page, contact, branches, privacy and impact** have separate editors. Blank impact fields use published finished events, checked-in attendance at those events, published startups and published mentors. One student at two events counts twice. Enter a number, including zero, to override an individual metric.
@@ -121,7 +121,7 @@ All council dates are India Standard Time. Date fields use local wall time in As
 - **Mentors** have expertise, photo, bio and LinkedIn. Students request a topic and preferred time. At most two open requests are allowed. Council reviewers accept, reschedule or decline. Email updates are queued when enabled.
 - **Startups and sponsors** can include a logo and website. A startup has a detail page, sector, stage, year, tagline and description. Founders can be linked council profiles, additional free text, or both.
 - **Resources** require a category plus a link or valid PDF. Publish both the category and resource. Funding schemes close automatically at the deadline. PDFs download as attachments. Format checks do not replace a malware scan or editorial review of uploaded documents.
-- **Founder stories** accept Markdown with raw HTML and image syntax disabled. Add a local cover, author, tags and publication date. Only published stories whose time has arrived appear publicly or in RSS. Sending an issue is a separate action available once per post. Double opt-in lasts 48 hours. List-Unsubscribe and List-Unsubscribe-Post headers support one-click mail clients. The ordinary email link opens a confirmation button so link scanners cannot unsubscribe readers by visiting a URL. Configure DKIM and sender authentication with the mail provider.
+- **Founder stories** accept Markdown with raw HTML and image syntax disabled. Add a local cover, author, tags and publication date. Only published stories whose time has arrived appear publicly. Sending an issue is a separate action available once per post. Double opt-in lasts 48 hours. List-Unsubscribe and List-Unsubscribe-Post headers support one-click mail clients. The ordinary email link opens a confirmation button so link scanners cannot unsubscribe readers by visiting a URL. Configure DKIM and sender authentication with the mail provider.
 - **Co-founder finder** requires student sign-in. Students control visibility and deletion. Keep contact information out of profile text. Accepting a request reveals both email addresses. Blocking removes the connection and hides both profiles from each other. Report before blocking if the council should investigate. Reviewers can dismiss, suspend or reinstate a listing. Deletion removes the listing and connections. Moderation reports can remain for investigation.
 
 ### Security and jobs

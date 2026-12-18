@@ -169,9 +169,6 @@ export async function blog(v: View, detail?: Item) {
         ))}
         {!posts.length && empty("No stories have been published yet.")}
       </div>
-      <a className="textlink" href="/rss.xml">
-        RSS feed <Arrow />
-      </a>
       <h2>Newsletter</h2>
       <Form v={v} className="narrow" op="subscribe" button="Subscribe" consent>
         <Field

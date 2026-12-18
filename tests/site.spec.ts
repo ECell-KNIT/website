@@ -567,3 +567,44 @@ test("minified scanner reads a signed ticket from a simulated camera and checks 
   await page.getByRole("button", { name: "Check in", exact: true }).click();
   await expect.poll(async () => (await get("attendance", reg.id))?.d.status).toBe("Attended");
 });
+
+test("two verified accounts form a team and each gets a ticket", async ({ browser }) => {
+  const { session } = await import("../lib/auth");
+  const event = await add("events", {
+    title: "Design Sprint",
+    slug: "design-sprint",
+    description: "A challenge",
+    venue: "Campus",
+    starts: local(Date.now() + 3600000),
+    ends: local(Date.now() + 7200000),
+    mode: "Internal",
+    capacity: "2",
+    teamSize: "2",
+    published: "yes",
+  });
+  const member = async (n: number) => {
+    const u = await one(
+      sql`insert into students(email,name,roll,branch,year) values(${"squad" + n + "@example.org"},${"Student " + n},${"2530" + n},'CSE',2) returning id`,
+    );
+    const cookie = await session("", "student", u!.id);
+    const p = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await p
+      .context()
+      .addCookies([{ name: "sid", value: cookie.split(";")[0].slice(4), url: process.env.ORIGIN! }]);
+    await p.goto("/events/" + event.d.slug);
+    return p;
+  };
+  const a = await member(1);
+  await a.fill("[name=team]", "Comets");
+  await a.getByRole("button", { name: "Create team" }).click();
+  const code = await a.locator("strong.notice").innerText();
+  const b = await member(2);
+  await b.getByText("Join with an invite").click();
+  await b.fill("[name=code]", code);
+  await b.getByRole("button", { name: "Join team" }).click();
+  await expect(b.locator(".ticket")).toBeVisible();
+  await a.reload();
+  await expect(a.locator(".ticket")).toBeVisible();
+  await a.close();
+  await b.close();
+});

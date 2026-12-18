@@ -14,6 +14,7 @@ export async function register(eventId: string, student: Student) {
   const event = await get("events", id.parse(eventId), true);
   check(
     event &&
+      !event.d.teamSize &&
       visible(event) &&
       event.d.mode === "Internal" &&
       event.d.ends > local() &&
@@ -48,7 +49,7 @@ export async function cancel(key: string, student: Student) {
   const event = await get("events", registration.parent!, true);
   const current = await get("attendance", key, true);
   check(
-    event && current && event.d.ends > local() && current.d.status !== "Attended",
+    event && current && !event.d.teamSize && event.d.ends > local() && current.d.status !== "Attended",
     "This ticket cannot be cancelled.",
     409,
   );
@@ -226,6 +227,10 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
     );
   } else {
     check(student.roll && student.name, "Complete your profile first.", 400);
+    if (action === "squad") {
+      await squad(key, parts[2], fields, student);
+      return "/dashboard?ok=1";
+    }
     if (action === "pitch") {
       await lock("pitch:" + student.id);
       const previous = key ? await get("pitches", id.parse(key), true) : undefined;
@@ -359,4 +364,69 @@ export async function connections(student: Student) {
     const member = currentStudent(student);
     return member && !member.alumni ? [{ ...listing, branch: member.branch, year: member.year }] : [];
   });
+}
+
+// Called inside the signed form transaction. All roster changes lock the same event.
+async function squad(key: string, action: string, fields: Data, u: Student) {
+  const e = await get("events", id.parse(key), true);
+  check(e?.d.teamSize && e.d.mode === "Internal", "This is not a team event.", 400);
+  const size = Number(e.d.teamSize);
+  const members = await list("rosters", sql`parent=${key}`);
+  const mine = members.find((m) => m.owner === u.id);
+  if (action === "leave") {
+    check(mine && fields.membership === mine.id, "Reload your dashboard.", 409);
+    if (mine.d.role === "Captain") {
+      await rows(
+        sql`delete from records where parent=${key} and kind='rosters' and d->>'code'=${mine.d.code}`,
+      );
+    } else await rows(sql`delete from records where id=${mine.id}`);
+    return;
+  }
+  check(
+    visible(e) && (e.d.registerUntil || e.d.starts) > local() && e.d.starts > local(),
+    "Registration is closed.",
+    409,
+  );
+  const tickets = await list("attendance", sql`parent=${key}`);
+  check(!mine && !tickets.some((t) => t.owner === u.id), "You already belong to a team.", 409);
+  check(tickets.length + size <= Number(e.d.capacity), "No complete team slots remain.", 409);
+  const person = snapshot(u);
+  if (action === "create") {
+    const team = text(60).parse(fields.team);
+    check(
+      ![...members, ...tickets].some((m) => m.d.team?.toLowerCase() === team.toLowerCase()),
+      "Team name already taken.",
+      409,
+    );
+    const code = token().slice(0, 12);
+    await add("rosters", { team, code, role: "Captain", name: person.name }, u.id, key);
+    return;
+  }
+  check(action === "join");
+  const code = text(12, 12).parse(fields.code);
+  const group = members.filter((m) => m.d.code === code);
+  const captain = group.find((m) => m.d.role === "Captain");
+  check(captain && group.length < size, "Invalid invite or team already complete.", 400);
+  const team = captain.d.team;
+  group.push(await add("rosters", { team, code, role: "Member", name: person.name }, u.id, key));
+  if (group.length !== size) return;
+  for (const m of group) {
+    const student = await one<Student>(sql`select * from students where id=${m.owner}`);
+    check(student, "A member is no longer eligible.", 409);
+    const entry = await add(
+      "attendance",
+      {
+        ...snapshot(student),
+        title: e.d.title,
+        team,
+        role: m.d.role,
+        status: "Confirmed",
+        ticket: token(),
+      },
+      m.owner,
+      key,
+    );
+    await confirmSeat(entry);
+  }
+  await rows(sql`delete from records where parent=${key} and kind='rosters' and d->>'code'=${code}`);
 }

@@ -157,6 +157,9 @@ export async function deleteStudent(address: string, dry: boolean) {
       futureSeats: events.length,
     };
     if (dry) return counts;
+    await rows(
+      sql`delete from records m where m.kind='rosters' and exists (select 1 from records c where c.kind='rosters' and c.parent=m.parent and c.owner=${id} and c.d->>'role'='Captain' and c.d->>'code'=m.d->>'code')`,
+    );
     await rows(sql`delete from records where ${related}`);
     // Another student's idea may list this optional contact address.
     await rows(

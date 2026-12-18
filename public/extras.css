@@ -263,3 +263,6 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
 
 .pitch-banner{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:22px;margin:20px 0 40px;padding:clamp(20px,4vw,50px);border:1px solid #454427;border-radius:20px;background:radial-gradient(ellipse at top right,#39381c,#121313 70%)}
 .pitch-banner h2{margin-top:18px}.pitch-banner p{margin-bottom:0}
+
+.team-options details{border:1px solid var(--line);border-radius:14px;margin:12px 0;padding:18px;background:#111}
+.team-options summary{font-weight:600;font-size:18px}.team-options details[open] summary{color:var(--y)}

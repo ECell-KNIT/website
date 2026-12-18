@@ -956,3 +956,32 @@ it("keeps pitches private, handles revisions and enforces referral consent", asy
   await studentAction(["pitch", p.id, "3", "withdraw"], {}, u);
   expect((await get("pitches", p.id))?.d.status).toBe("Withdrawn");
 });
+
+it("issues individual tickets only when a team fills and serialises the last slot", async () => {
+  const e = await event(),
+    a = await student(1),
+    b = await student(2),
+    c = await student(3);
+  await update(e, {
+    ...e.d,
+    starts: later(),
+    ends: local(Date.now() + 7200000),
+    teamSize: "2",
+    capacity: "2",
+  });
+  const act = (op: string, data: Record<string, string>, u: Student) =>
+    atomic(() => studentAction(["squad", e.id, op], data, u));
+  await expect(register(e.id, a)).rejects.toThrow();
+  await act("create", { team: "Kites" }, a);
+  const code = (await list("rosters"))[0].d.code;
+  expect(await list("attendance")).toHaveLength(0);
+  await expect(act("join", { code }, a)).rejects.toThrow();
+  const results = await Promise.allSettled([act("join", { code }, b), act("join", { code }, c)]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  const tickets = await list("attendance");
+  expect(tickets).toHaveLength(2);
+  expect(tickets[0].d.team).toBe("Kites");
+  expect(tickets[0].d.ticket).not.toBe(tickets[1].d.ticket);
+  expect(await list("rosters")).toHaveLength(0);
+  await expect(cancel(tickets[0].id, a)).rejects.toThrow();
+});

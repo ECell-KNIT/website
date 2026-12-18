@@ -77,6 +77,7 @@ export const schemas: Record<string, z.ZodType> = {
       slug,
       starts: date,
       ends: date,
+      teamSize: string.regex(/^(?:[2-9]|1[0-2])?$/).optional(),
       registerUntil: optionalDate,
       venue: required,
       description: required,
@@ -116,9 +117,17 @@ export const schemas: Record<string, z.ZodType> = {
     status: z.enum(["New", "Under review", "Shortlisted", "Rejected", "Withdrawn"]),
     note: optional,
   }),
+  rosters: z.strictObject({
+    team: required,
+    code: required,
+    role: z.enum(["Captain", "Member"]),
+    name: required,
+  }),
   attendance: z
     .strictObject({
       ...snapshot,
+      team: optional,
+      role: optional,
       ticket: required,
       status: z.enum(["Confirmed", "Waitlisted", "Attended"]),
       checked: date.optional(),

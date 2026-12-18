@@ -90,8 +90,10 @@ export function Footer({ v }: { v: View }) {
             </div>
 
             <div className="ec-address">
-              Entrepreneurship Cell<br />
-              Kamla Nehru Institute of Technology<br />
+              Entrepreneurship Cell
+              <br />
+              Kamla Nehru Institute of Technology
+              <br />
               Sultanpur, Uttar Pradesh
             </div>
           </div>
@@ -115,9 +117,7 @@ export function Footer({ v }: { v: View }) {
           <div>
             <strong>Connect</strong>
 
-            {d.email && (
-              <a href={"mailto:" + d.email}>{d.email}</a>
-            )}
+            {d.email && <a href={"mailto:" + d.email}>{d.email}</a>}
 
             {["Instagram", "LinkedIn", "YouTube"].map((name) => {
               const url = d[name.toLowerCase()];
@@ -182,7 +182,9 @@ export async function home(v: View) {
               <a className="btn" href="/events">
                 Explore events <Arrow />
               </a>
-              <a className="btn outline" href="#founders">For founders ↓</a>
+              <a className="btn outline" href="#founders">
+                For founders ↓
+              </a>
             </div>
           </div>
           <div className="art">
@@ -203,18 +205,50 @@ export async function home(v: View) {
       )}
       <section className="wrap launch" id="founders" aria-labelledby="launch-title">
         <div className="label">For founders</div>
-        <h2 id="launch-title">What do you need<span>?</span></h2>
+        <h2 id="launch-title">
+          What do you need<span>?</span>
+        </h2>
         <div className="launch-grid">
           {[
-            ["/mentors", "Find a mentor", "Discuss your idea and request a session with a mentor.", "M3 4h18v12H9l-6 5z M7 8h10M7 12h6"],
-            ["/connect", "Find a co-founder", v.student ? "Browse student profiles and request a connection." : "Sign in to meet KNIT students looking for teammates.", "M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2 21v-2a6 5 0 0 1 12 0v2 M19 8v8m-4-4h8"],
-            ["/resources", "Explore resources", "Browse guides, funding schemes and application deadlines.", "M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3z M12 6v15"],
-            ["/startups", "Discover startups", "See what KNIT founders are building and meet the teams.", "M4 20V10h5v10M9 20V4h7v16M16 12h4v8M2 20h20"],
+            [
+              "/mentors",
+              "Find a mentor",
+              "Discuss your idea and request a session with a mentor.",
+              "M3 4h18v12H9l-6 5z M7 8h10M7 12h6",
+            ],
+            [
+              "/connect",
+              "Find a co-founder",
+              v.student
+                ? "Browse student profiles and request a connection."
+                : "Sign in to meet KNIT students looking for teammates.",
+              "M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2 21v-2a6 5 0 0 1 12 0v2 M19 8v8m-4-4h8",
+            ],
+            [
+              "/resources",
+              "Explore resources",
+              "Browse guides, funding schemes and application deadlines.",
+              "M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3z M12 6v15",
+            ],
+            [
+              "/startups",
+              "Discover startups",
+              "See what KNIT founders are building and meet the teams.",
+              "M4 20V10h5v10M9 20V4h7v16M16 12h4v8M2 20h20",
+            ],
           ].map(([href, title, description, icon]) => (
             <a key={href} href={href} className="launch-card">
               <div>
-                <svg width="30" height="30" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                <svg
+                  width="30"
+                  height="30"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
                   <path d={icon} />
                 </svg>
                 <Arrow />
@@ -340,6 +374,19 @@ export async function events(v: View, detail?: Item) {
           sql`select * from records where kind='attendance' and parent=${detail.id} and owner=${v.student.id}`,
         )
       : undefined;
+  const pending =
+    detail?.d.teamSize &&
+    v.student &&
+    (await one(
+      sql`select id from records where kind='rosters' and owner=${v.student.id} and parent=${detail.id}`,
+    ));
+  const seats = detail?.d.teamSize
+    ? (
+        await one<{ n: number }>(
+          sql`select count(*)::int n from records where kind='attendance' and parent=${detail.id}`,
+        )
+      )?.n || 0
+    : 0;
   function card(i: Item) {
     const d = i.d,
       finished = d.ends <= t,
@@ -364,6 +411,16 @@ export async function events(v: View, detail?: Item) {
             {when(d)} · {d.venue}
           </small>
           <p>{d.description}</p>
+          {d.teamSize && (
+            <p className="notice">
+              Teams of {d.teamSize}
+              {detail && !finished
+                ? " · " +
+                  Math.floor((Number(d.capacity) - seats) / Number(d.teamSize)) +
+                  " team slots left"
+                : ""}
+            </p>
+          )}
           {!finished && d.mode !== "None" && (
             <div className={closed ? "reg-state closed" : "reg-state"}>
               {closed ? "Registration closed" : "Register by " + ist(d.registerUntil || d.ends)}
@@ -376,20 +433,51 @@ export async function events(v: View, detail?: Item) {
               </a>
             </div>
           )}
-          {detail && !finished && d.mode === "Internal" && (
-            registration ? (
+          {detail &&
+            !finished &&
+            d.mode === "Internal" &&
+            (registration ? (
               <p>{registration.d.status} · Manage your registration in Dashboard.</p>
-            ) : !closed && (
-              studentPrompt(v) || (
-                <Form v={v} op={"register:" + i.id} button="Register" consent>
-                  <p>
-                    {v.student?.name} · {v.student?.roll} · {d.capacity} seats. When full, registrations
-                    join the waitlist.
-                  </p>
-                </Form>
-              )
-            )
-          )}
+            ) : (
+              !closed &&
+              (studentPrompt(v) ||
+                (d.teamSize ? (
+                  pending ? (
+                    <a href="/dashboard" className="textlink">
+                      View your pending team
+                    </a>
+                  ) : seats + Number(d.teamSize) > Number(d.capacity) ? (
+                    <p>All team slots are filled.</p>
+                  ) : (
+                    <div className="team-options">
+                      <p>
+                        Each member joins with a personal account. Seats are reserved only when your team
+                        is complete. Confirmed teams cannot cancel online. Your teammates will see your
+                        name.
+                      </p>
+                      <details open>
+                        <summary>Create a team</summary>
+                        <Form v={v} op={"squad:" + i.id + ":create"} button="Create team" consent>
+                          <Field label="Team name" name="team" max={60} />
+                        </Form>
+                      </details>
+                      <details>
+                        <summary>Join with an invite</summary>
+                        <Form v={v} op={"squad:" + i.id + ":join"} button="Join team" consent>
+                          <Field label="Team code" name="code" max={12} />
+                        </Form>
+                      </details>
+                    </div>
+                  )
+                ) : (
+                  <Form v={v} op={"register:" + i.id} button="Register" consent>
+                    <p>
+                      {v.student?.name} · {v.student?.roll} · {d.capacity} seats. When full,
+                      registrations join the waitlist.
+                    </p>
+                  </Form>
+                )))
+            ))}
           {finished && !gallery.length && d.recap && (
             <a className="textlink" href={d.recap}>
               Event recap <Arrow />

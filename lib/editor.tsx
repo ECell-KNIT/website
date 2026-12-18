@@ -93,6 +93,7 @@ function facts(item: Item, editing: boolean) {
   const data = { ...item.d };
   if (editing) {
     delete data.note;
+    delete data.internal;
     delete data.status;
     delete data.slot;
   }

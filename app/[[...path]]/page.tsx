@@ -35,6 +35,7 @@ const extra: Data = {
   "/signin": "Student sign-in",
   "/signin/code": "Enter your code",
   "/dashboard": "Dashboard",
+  "/dashboard/pitch": "Submit a startup",
   "/dashboard/profile": "Student profile",
   "/dashboard/finder": "Co-founder profile",
   "/connect": "Co-founder finder",

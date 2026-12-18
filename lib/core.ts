@@ -119,6 +119,7 @@ export const sections: Record<string, string> = {
   ideas: "Idea Notebook",
   announcements: "Announcements",
   faqs: "FAQs",
+  pitches: "Startup submissions",
   startups: "Startups",
   mentors: "Mentors and speakers",
   requests: "Session requests",
@@ -134,7 +135,7 @@ export const privileges = ["view", "create", "edit", "delete", "export"];
 export const roles: Record<string, Record<string, string[]>> = {
   director: { "*": privileges },
   reviewer: Object.fromEntries(
-    ["applications", "ideas", "requests", "reports"].map((k) => [k, ["view", "edit"]]),
+    ["pitches", "applications", "ideas", "requests", "reports"].map((k) => [k, ["view", "edit"]]),
   ),
   editor: Object.fromEntries(
     [

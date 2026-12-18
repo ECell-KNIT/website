@@ -429,6 +429,20 @@ export async function manage(
         delete data.event;
       }
     }
+    if (kind === "pitches") {
+      check(item.d.status !== "Withdrawn", "This pitch was withdrawn.", 409);
+      check(
+        data.status !== "Referred to IISF" || item.d.referral === "yes",
+        "The student did not consent to referral.",
+        400,
+      );
+      check(data.status !== "Changes requested" || data.note, "Explain the requested changes.", 400);
+      await mail(
+        item.d.email,
+        "Startup review update",
+        "Your submission is now marked " + data.status + ". Sign in to see feedback.",
+      );
+    }
     if (kind === "requests") {
       if (data.status !== "Declined") check(data.slot > local(), "Choose a future time.", 400);
       await mail(

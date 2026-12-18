@@ -162,6 +162,14 @@ test("student code, application edits, registration, PDF, public verification an
   await page.selectOption("[name=year]", "2");
   await submit(page);
   await expect(page.locator("main")).toContainText("25204");
+  await page.goto("/dashboard/pitch");
+  for (const name of ["title", "problem", "solution", "audience", "team", "support"])
+    await page.fill("[name=" + name + "]", "Orbit " + name);
+  await page.selectOption("[name=stage]", "Prototype");
+  await submit(page);
+  await expect(page.locator("main")).toContainText("Orbit title");
+  await page.goto("/startups");
+  await expect(page.locator("main")).not.toContainText("Orbit title");
   await page.goto("/recruitment");
   await page.selectOption("[name=role]", "Events");
   await submit(page);
@@ -219,6 +227,7 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
     "events",
     "rounds",
     "applications",
+    "pitches",
     "ideas",
     "attendance",
     "reports",
@@ -323,17 +332,15 @@ test("desktop visual shell and unique public navigation", async ({ page }) => {
       .locator("header a[href], main a[href]")
       .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
     const duplicates = links.filter((s, i) => links.indexOf(s) !== i);
-    expect(duplicates).toEqual(
-      url === "/" ? ["/events", "/mentors", "/resources", "/startups"] : [],
-    );
+    expect(duplicates).toEqual(url === "/" ? ["/events", "/mentors", "/resources", "/startups"] : []);
     if (url === "/") {
       await expect(page.locator(".launch-card")).toHaveCount(4);
       await expect(page.locator('#founders a[href="/connect"]')).toBeVisible();
     }
     const footer = page.locator("footer");
-    const footerLinks = await footer.locator("a[href]").evaluateAll((els) =>
-      els.map((e) => e.getAttribute("href")),
-    );
+    const footerLinks = await footer
+      .locator("a[href]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
     expect(footerLinks).toContain("/mentors");
     expect(footerLinks).toContain("/privacy");
     expect(new Set(footerLinks).size).toBe(footerLinks.length);

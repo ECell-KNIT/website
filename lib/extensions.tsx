@@ -13,6 +13,18 @@ export async function directory(v: View, detail?: Item) {
   const members = k === "startups" ? (v.lists?.people ?? (await list("people", published))) : [];
   return (
     <>
+      {k === "startups" && !detail && (
+        <div className="pitch-banner">
+          <div>
+            <div className="label">Founder desk</div>
+            <h2>Building something?</h2>
+            <p>Share your idea privately with the council.</p>
+          </div>
+          <a className="btn" href="/dashboard/pitch">
+            {v.student ? "Submit a startup" : "Sign in to submit"} <Arrow />
+          </a>
+        </div>
+      )}
       {k === "mentors" && studentPrompt(v)}
       <div className={detail ? "" : "cards"}>
         {items.map((i) => {

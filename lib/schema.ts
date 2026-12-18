@@ -127,6 +127,28 @@ export const schemas: Record<string, z.ZodType> = {
     .refine((record) =>
       record.status === "Attended" ? !!record.checked : !record.checked && !record.certificate,
     ),
+  pitches: z.strictObject({
+    ...snapshot,
+    problem: required,
+    solution: required,
+    audience: required,
+    team: required,
+    stage: z.enum(["Idea", "Prototype", "Pilot", "Revenue"]),
+    support: required,
+    deck: z.url({ protocol: /^https$/ }).or(z.literal("")),
+    referral: flag,
+    status: z.enum([
+      "Submitted",
+      "Under review",
+      "Changes requested",
+      "Shortlisted",
+      "Referred to IISF",
+      "Declined",
+      "Withdrawn",
+    ]),
+    note: optional,
+    internal: optional,
+  }),
   ideas: z.strictObject({
     title: required,
     concept: required,

@@ -40,6 +40,7 @@ export async function shell(v: View, kind: string, content: ReactNode) {
   if (!kind) {
     const filters: Record<string, string> = {
       applications: "New",
+      pitches: "Submitted",
       ideas: "Received",
       events: "Upcoming",
       requests: "Requested",
@@ -47,7 +48,7 @@ export async function shell(v: View, kind: string, content: ReactNode) {
       jobs: "Failed",
     };
     const counts = await rows<{ kind: string; state: string; n: number }>(
-      sql`select kind,d->>'status' state,count(*)::int n from records where kind in ('applications','ideas','requests','reports') group by 1,2 union all select 'events','Upcoming',count(*) from records where kind='events' and d->>'published'='yes' and d->>'starts'>=${local()} union all select 'jobs','Failed',count(*) from jobs where state='Failed'`,
+      sql`select kind,d->>'status' state,count(*)::int n from records where kind in ('pitches','applications','ideas','requests','reports') group by 1,2 union all select 'events','Upcoming',count(*) from records where kind='events' and d->>'published'='yes' and d->>'starts'>=${local()} union all select 'jobs','Failed',count(*) from jobs where state='Failed'`,
     );
     for (const k of allowed.filter((k) => filters[k])) {
       const state = filters[k];

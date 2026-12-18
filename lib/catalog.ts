@@ -16,6 +16,8 @@ export const defaults: Record<string, Data> = {
 
 We use your email to verify your account and your name, roll number, branch and year to manage applications, event registrations, attendance and certificates. Council reviewers see your preferred post and answers. Authorised staff can download confidential applications and attendance. Certificate verification shows your name and event to anyone with the code.
 
+Startup submissions and deck links are private to the submitting account and authorised reviewers. Referral requires separate permission. Closed submissions follow the retention period for applications.
+
 You can send an event idea anonymously. Keep your tracking code private. It shows the status and any public note. A signed-in submission also appears in your dashboard. We use your session requests to arrange mentoring.
 
 A co-founder profile is optional and visible to signed-in students. An accepted connection shares both email addresses. You may hide or delete your listing and block or report another member. The council investigates reports.
@@ -42,7 +44,7 @@ export const branches = (site: Record<string, Data>) =>
 export const years = ["1", "2", "3", "4"];
 export const ordered = ["people", "faqs", "startups", "categories", "resources", "sponsors"];
 export const photos = ["people", "events", "mentors", "posts", "sponsors", "startups"];
-export const inbox = ["applications", "ideas", "attendance", "reports", "requests"];
+export const inbox = ["pitches", "applications", "ideas", "attendance", "reports", "requests"];
 export const totals: Data = {
   events: "Events held",
   participants: "Participants",
@@ -120,8 +122,14 @@ export const catalog: Record<string, Spec[]> = {
     ["venue", "Venue"],
     description,
     ["mode", "Registration", ["None", "Internal", "External"]],
-    ["registerUntil", "Registration deadline (IST)", "datetime-local?", 30,
-      "Leave blank to allow registration until the event ends.", "Internal|External"],
+    [
+      "registerUntil",
+      "Registration deadline (IST)",
+      "datetime-local?",
+      30,
+      "Leave blank to allow registration until the event ends.",
+      "Internal|External",
+    ],
     ["capacity", "Capacity", "positive", 6, "Further registrations join the waitlist.", "Internal"],
     ["link", "Registration link", "url", 2048, "", "External"],
     [
@@ -152,6 +160,15 @@ export const catalog: Record<string, Spec[]> = {
   applications: [
     ["status", "Application status", ["New", "Under review", "Shortlisted", "Rejected"]],
     ["note", "Internal note", "area?", 3000],
+  ],
+  pitches: [
+    [
+      "status",
+      "Review stage",
+      ["Submitted", "Under review", "Changes requested", "Shortlisted", "Referred to IISF", "Declined"],
+    ],
+    ["note", "Feedback for the student", "area?", 2000],
+    ["internal", "Council only", "area?", 2000],
   ],
   ideas: [
     ["status", "Idea status", ["Received", "Under review", "Shortlisted", "Scheduled", "Declined"]],
@@ -346,6 +363,7 @@ export function validate(kind: string, fields: Data, options: string[]) {
 export const controller = (kind: string) =>
   ({ events: "mode", resources: "type", people: "group" })[kind] || "status";
 export const labelOf = (item: Item) =>
+  (item.kind === "pitches" && item.d.title) ||
   item.d.name ||
   item.d.title ||
   item.d.question ||

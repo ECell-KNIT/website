@@ -155,7 +155,7 @@ export async function home(v: View) {
     ),
     v.lists?.faqs ?? list("faqs", published),
     rows<{ kind: string; n: string }>(
-      sql`select kind,count(*) n from records where ${published} and (kind in ('startups','mentors') or kind='events' and d->>'ends'<=${t}) group by kind union all select 'participants',count(*) from records a join records e on a.parent=e.id where a.kind='attendance' and a.d->>'status'='Attended' and e.d->>'published'='yes' and e.d->>'ends'<=${t}`,
+      sql`select kind,count(*) n from records where ${published} and (kind in ('startups','mentors') or kind='events' and d->>'ends'<=${t}) group by kind union all select 'participants',count(distinct a.owner) from records a join records e on a.parent=e.id where a.kind='attendance' and a.d->>'status'='Attended' and e.d->>'published'='yes' and e.d->>'ends'<=${t}`,
     ),
   ]);
   return (

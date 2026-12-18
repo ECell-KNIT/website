@@ -985,3 +985,23 @@ it("issues individual tickets only when a team fills and serialises the last slo
   expect(await list("rosters")).toHaveLength(0);
   await expect(cancel(tickets[0].id, a)).rejects.toThrow();
 });
+
+it("restricts analytics to directors and separates check-ins from unique attendees", async () => {
+  const { report } = await import("../lib/analytics");
+  const a = await admin(),
+    u = await student(1);
+  expect(can(a, "analytics")).toBe(true);
+  expect(can({ ...a, role: "reviewer" }, "analytics")).toBe(false);
+  expect(can({ ...a, role: "editor" }, "analytics")).toBe(false);
+  for (let n = 0; n < 2; n++) {
+    const e = await event();
+    const t = await register(e.id, u);
+    await update(t, { ...t.d, status: "Attended", checked: local() });
+    await update(e, { ...e.d, ends: ago() });
+  }
+  const r = await report("all");
+  expect(r.stats.unique_people).toBe(1);
+  expect(r.stats.visits).toBe(2);
+  expect(r.stats.admitted).toBe(2);
+  expect(r.events).toHaveLength(2);
+});

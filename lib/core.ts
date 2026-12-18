@@ -110,6 +110,7 @@ export const siteSections: Record<string, string> = {
   impact: "Impact totals",
 };
 export const sections: Record<string, string> = {
+  analytics: "Analytics",
   people: "People",
   students: "Students",
   events: "Events",

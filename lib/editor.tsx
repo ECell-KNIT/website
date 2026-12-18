@@ -1,3 +1,4 @@
+import { Analytics } from "./analytics";
 import { currentStudent } from "./identity";
 import { one, type Student } from "./db";
 import { notFound } from "next/navigation";
@@ -308,6 +309,10 @@ export async function workspace(v: View, k: string, key?: string) {
     q = v.query,
     base = "/admin/" + k;
   if (!can(a, k) || !Object.hasOwn(sections, k) || (key && (isSetting(k) || k === "jobs"))) notFound();
+  if (k === "analytics") {
+    if (key) notFound();
+    return Analytics(v);
+  }
   if (k === "students") {
     if (key || a.role !== "director") notFound();
     const student = q.q

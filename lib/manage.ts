@@ -146,6 +146,7 @@ export async function manage(
   form: FormData,
 ): Promise<Outcome | Response> {
   const [, action, kind, key, revision] = parts;
+  check(kind !== "analytics");
   check(Object.hasOwn(sections, kind) && can(admin, kind));
   const to = "/admin/" + kind;
   const allowed = (permission: string) => check(can(admin, kind, permission));

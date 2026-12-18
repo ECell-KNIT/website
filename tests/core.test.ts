@@ -140,6 +140,8 @@ describe("validation", () => {
       link: "https://example.org",
     };
     expect(validate("events", e, [])).not.toHaveProperty("link");
+    expect(() => validate("events", { ...e, registerUntil: e.ends }, [])).toThrow();
+    expect(validate("events", { ...e, registerUntil: e.starts }, []).registerUntil).toBe(e.starts);
     expect(() => validate("events", { ...e, mode: "External", link: "javascript:bad" }, [])).toThrow();
     expect(() => validate("events", { ...e, ends: e.starts }, [])).toThrow();
   });

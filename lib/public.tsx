@@ -318,6 +318,7 @@ export async function events(v: View, detail?: Item) {
   function card(i: Item) {
     const d = i.d,
       finished = d.ends <= t,
+      closed = finished || (d.registerUntil || d.ends) <= t,
       gallery = finished ? galleries.filter((g) => g.parent === i.id) : [];
     return (
       <article key={i.id} className={"event" + (d.thumb ? " with-poster" : "")}>
@@ -338,17 +339,22 @@ export async function events(v: View, detail?: Item) {
             {when(d)} · {d.venue}
           </small>
           <p>{d.description}</p>
-          {detail && !finished && d.mode === "External" && (
-            <a className="btn" href={d.link}>
-              Register <Arrow />
-            </a>
+          {!finished && d.mode !== "None" && (
+            <div className={closed ? "reg-state closed" : "reg-state"}>
+              {closed ? "Registration closed" : "Register by " + ist(d.registerUntil || d.ends)}
+            </div>
           )}
-          {detail &&
-            !finished &&
-            d.mode === "Internal" &&
-            (registration ? (
+          {detail && !closed && d.mode === "External" && (
+            <div>
+              <a className="btn" href={d.link}>
+                Register <Arrow />
+              </a>
+            </div>
+          )}
+          {detail && !finished && d.mode === "Internal" && (
+            registration ? (
               <p>{registration.d.status} · Manage your registration in Dashboard.</p>
-            ) : (
+            ) : !closed && (
               studentPrompt(v) || (
                 <Form v={v} op={"register:" + i.id} button="Register" consent>
                   <p>
@@ -357,7 +363,8 @@ export async function events(v: View, detail?: Item) {
                   </p>
                 </Form>
               )
-            ))}
+            )
+          )}
           {finished && !gallery.length && d.recap && (
             <a className="textlink" href={d.recap}>
               Event recap <Arrow />

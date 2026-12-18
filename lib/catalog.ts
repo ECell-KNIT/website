@@ -120,6 +120,8 @@ export const catalog: Record<string, Spec[]> = {
     ["venue", "Venue"],
     description,
     ["mode", "Registration", ["None", "Internal", "External"]],
+    ["registerUntil", "Registration deadline (IST)", "datetime-local?", 30,
+      "Leave blank to allow registration until the event ends.", "Internal|External"],
     ["capacity", "Capacity", "positive", 6, "Further registrations join the waitlist.", "Internal"],
     ["link", "Registration link", "url", 2048, "", "External"],
     [
@@ -329,6 +331,9 @@ export function validate(kind: string, fields: Data, options: string[]) {
     }
   }
   if (data.starts && data.ends) check(data.starts < data.ends, "Choose an end after the start.", 400);
+  if (kind === "events" && data.registerUntil) {
+    check(data.registerUntil <= data.starts, "Registration must close by the event start.", 400);
+  }
   if (kind === "academic") {
     const branchNames = z.array(text(80)).min(1).max(60).parse(data.branches.split(","));
     unique(branchNames);

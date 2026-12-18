@@ -908,3 +908,15 @@ it("doctor verifies local SMTP, migrations and backup age and redacts invalid se
     smtp.close();
   }
 });
+
+it("blocks new registrations at the deadline even before the event starts", async () => {
+  const e = await event();
+  const u = await student(1);
+  await update(e, {
+    ...e.d,
+    starts: later(),
+    ends: local(Date.now() + 7200000),
+    registerUntil: local(),
+  });
+  await expect(atomic(() => register(e.id, u))).rejects.toThrow("Registration is closed.");
+});

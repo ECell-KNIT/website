@@ -23,6 +23,17 @@ const assets = new Set(
 createServer(async (req, res) => {
   const path = req.url?.split("?")[0] || "/",
     headers = policies(path, base.protocol === "https:");
+      if (
+    dev &&
+    base.protocol === "http:" &&
+    ["127.0.0.1", "localhost", "::1"].includes(hostname)
+  ) {
+    headers["Content-Security-Policy"] =
+      headers["Content-Security-Policy"].replace(
+        "script-src 'self'",
+        "script-src 'self' 'unsafe-eval'",
+      );
+  }
   for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
   res.setHeader("Cache-Control", "private, no-store");
   if (req.headers.host !== base.host) {

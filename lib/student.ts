@@ -13,7 +13,8 @@ export async function register(eventId: string, student: Student) {
   check(!student.alumni, alumniMessage);
   const event = await get("events", id.parse(eventId), true);
   check(
-    event && visible(event) && event.d.mode === "Internal" && event.d.ends > local(),
+    event && visible(event) && event.d.mode === "Internal" &&
+      event.d.ends > local() && (!event.d.registerUntil || event.d.registerUntil > local()),
     "Registration is closed.",
     409,
   );

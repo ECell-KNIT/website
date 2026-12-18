@@ -77,6 +77,7 @@ export const schemas: Record<string, z.ZodType> = {
       slug,
       starts: date,
       ends: date,
+      registerUntil: optionalDate,
       venue: required,
       description: required,
       mode: z.enum(["None", "Internal", "External"]),

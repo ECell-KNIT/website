@@ -1,3 +1,50 @@
+.event, .event + .event {
+  border: 1px solid var(--line);
+  background: linear-gradient(115deg, #191a18, #101111 65%);
+  padding: clamp(18px, 3vw, 36px);
+  margin: 22px 0;
+  border-radius: 20px;
+  align-items: start;
+  row-gap: 20px;
+}
+.event .date {
+  background: var(--y);
+  color: #111;
+  text-align: center;
+  padding: 12px 6px;
+  border-radius: 14px;
+  line-height: 1;
+  max-width: 124px;
+}
+.event .date small {
+  display: block;
+  color: inherit;
+  font: 600 13px/1.4 Space, sans-serif;
+  margin-top: 6px;
+}
+.event h3 { margin: 0 0 12px; }
+.event img { border-radius: 12px; }
+.event .reg-state {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 6px 12px;
+  border: 1px solid #4b5032;
+  border-radius: 10px;
+  color: var(--y);
+  background: #242617;
+  font-size: 14px;
+}
+.event .reg-state.closed {
+  background: #272828;
+  color: #ddd;
+  border-color: #444;
+}
+@media (max-width: 540px) {
+  .event { grid-template-columns: minmax(0, 1fr); }
+  .event .date { display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .event .date small { margin: 0; }
+}
+
 p,dd{white-space:pre-line}
 nav{gap:clamp(14px,1.9vw,34px)}
 nav summary,summary{cursor:pointer}

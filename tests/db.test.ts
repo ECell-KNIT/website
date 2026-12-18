@@ -920,3 +920,39 @@ it("blocks new registrations at the deadline even before the event starts", asyn
   });
   await expect(atomic(() => register(e.id, u))).rejects.toThrow("Registration is closed.");
 });
+
+it("keeps pitches private, handles revisions and enforces referral consent", async () => {
+  const u = await student(1),
+    v = await student(2),
+    a = { ...(await admin()), role: "reviewer" };
+  const data = {
+    title: "Orbit",
+    problem: "Queues",
+    solution: "Slots",
+    audience: "Clinics",
+    stage: "Pilot",
+    team: "Solo",
+    support: "Testing",
+  };
+  await studentAction(["pitch"], data, u);
+  const p = (await list("pitches"))[0];
+  expect(p.owner).toBe(u.id);
+  expect(can({ ...a, role: "editor" }, "pitches")).toBe(false);
+  await expect(studentAction(["pitch", p.id, "1"], data, v)).rejects.toThrow();
+  await expect(studentAction(["pitch"], data, u)).rejects.toThrow();
+  const review = (status: string) =>
+    manage(
+      a,
+      ["admin", "save", "pitches", p.id, "1"],
+      { status, note: "More detail", internal: "Private" },
+      new FormData(),
+    );
+  await expect(review("Referred to IISF")).rejects.toThrow();
+  await review("Changes requested");
+  await studentAction(["pitch", p.id, "2"], { ...data, referral: "yes" }, u);
+  const updated = (await get("pitches", p.id))!;
+  expect(updated.d.internal).toBe("Private");
+  expect(updated.d.status).toBe("Submitted");
+  await studentAction(["pitch", p.id, "3", "withdraw"], {}, u);
+  expect((await get("pitches", p.id))?.d.status).toBe("Withdrawn");
+});

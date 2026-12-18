@@ -31,6 +31,102 @@ export function signin(v: View) {
 }
 export async function dashboard(v: View) {
   const u = v.student!;
+  if (v.path === "/dashboard/pitch") {
+    if (u.alumni) return <p>{alumniMessage}</p>;
+    if (!u.name || !u.roll)
+      return (
+        <a className="btn" href="/dashboard/profile">
+          Complete your profile
+        </a>
+      );
+    const pitch = v.query.edit
+      ? (
+          await list(
+            "pitches",
+            sql`owner=${u.id} and id::text=${v.query.edit} and d->>'status' in ('Submitted','Changes requested')`,
+          )
+        )[0]
+      : undefined;
+    if (v.query.edit && !pitch) notFound();
+    const d: Data = pitch?.d || {};
+    return (
+      <div className="split">
+        <div>
+          <div className="label">Private submission</div>
+          <h2>Tell us what you’re building.</h2>
+          <p>
+            Only you and authorised council reviewers can see this submission. It will not appear in the
+            startup directory.
+          </p>
+          <p>Reviewers can request revisions. Check your dashboard for feedback.</p>
+          {d.note && <p className="notice">{d.note}</p>}
+          <a className="textlink" href="/dashboard">
+            My dashboard
+          </a>
+        </div>
+        <Form
+          v={v}
+          className="panel"
+          consent
+          op={pitch ? "pitch:" + pitch.id + ":" + pitch.revision : "pitch"}
+          button={pitch ? "Resubmit startup" : "Submit startup"}
+        >
+          <Field name="title" label="Startup name" max={100} value={d.title} />
+          <Field
+            name="stage"
+            label="Stage"
+            options={["Idea", "Prototype", "Pilot", "Revenue"]}
+            value={d.stage}
+          />
+          <Field
+            name="problem"
+            label="What problem are you solving?"
+            type="area"
+            max={1500}
+            value={d.problem}
+          />
+          <Field name="audience" label="Who experiences this problem?" max={300} value={d.audience} />
+          <Field
+            name="solution"
+            label="How does your solution work?"
+            type="area"
+            max={1500}
+            value={d.solution}
+          />
+          <Field
+            name="team"
+            label="Team and roles"
+            max={500}
+            value={d.team}
+            placeholder="Solo founder or team roles"
+          />
+          <Field
+            name="support"
+            label="What support do you need?"
+            max={600}
+            type="area"
+            value={d.support}
+          />
+          <Field
+            name="deck"
+            label="Pitch deck link (optional)"
+            type="url"
+            max={1000}
+            required={false}
+            value={d.deck}
+            help="Use HTTPS. Grant reviewers view access only."
+          />
+          <Field
+            name="referral"
+            label="I allow the council to share this pitch and my contact details with IISF for review."
+            type="checkbox"
+            required={false}
+            value={d.referral}
+          />
+        </Form>
+      </div>
+    );
+  }
   if (v.path === "/dashboard/profile")
     return (
       <Form v={v} className="narrow panel" op="profile" button="Save profile" consent>
@@ -173,7 +269,7 @@ export async function dashboard(v: View) {
     );
   }
   const mine = await rows<Item & { linked: Data }>(
-    sql`select r.*,p.d linked from records r left join records p on p.id=r.parent where r.owner=${u.id} and r.kind in ('applications','ideas','attendance','requests') order by r.created desc`,
+    sql`select r.*,p.d linked from records r left join records p on p.id=r.parent where r.owner=${u.id} and r.kind in ('pitches','applications','ideas','attendance','requests') order by r.created desc`,
   );
   const group = async (k: string, title: string) => {
     const items = mine.filter((i) => i.kind === k);
@@ -222,6 +318,45 @@ export async function dashboard(v: View) {
                         )}
                       </>
                     )}
+                    {k === "pitches" && (
+                      <>
+                        <p>
+                          {d.stage} · {ist(i.created)}
+                        </p>
+                        {d.note && <p className="notice">Council feedback · {d.note}</p>}
+                        <details>
+                          <summary>View submission</summary>
+                          <p>Problem · {d.problem}</p>
+                          <p>Audience · {d.audience}</p>
+                          <p>Solution · {d.solution}</p>
+                          <p>Team · {d.team}</p>
+                          <p>Support · {d.support}</p>
+                          <p>IISF referral permission · {d.referral || "No"}</p>
+                          {d.deck && (
+                            <a className="textlink" href={d.deck}>
+                              Pitch deck
+                            </a>
+                          )}
+                        </details>
+                        <div className="inline">
+                          {!u.alumni && ["Submitted", "Changes requested"].includes(d.status) && (
+                            <a className="textlink" href={"/dashboard/pitch?edit=" + i.id}>
+                              Edit submission
+                            </a>
+                          )}
+                          {["Submitted", "Changes requested", "Under review", "Shortlisted"].includes(
+                            d.status,
+                          ) && (
+                            <Form
+                              v={v}
+                              op={"pitch:" + i.id + ":" + i.revision + ":withdraw"}
+                              danger
+                              button="Withdraw"
+                            />
+                          )}
+                        </div>
+                      </>
+                    )}
                     {k === "ideas" && (
                       <>
                         <p>{d.note}</p>
@@ -262,6 +397,12 @@ export async function dashboard(v: View) {
         </a>
         <Form v={v} op="logout" button="Sign out" />
       </div>
+      {!u.alumni && (
+        <a className="btn" href="/dashboard/pitch">
+          Submit a startup
+        </a>
+      )}
+      {await group("pitches", "My startups")}
       {await group("applications", "My applications")}
       {await group("attendance", "Registrations and tickets")}
       <h2>My certificates</h2>

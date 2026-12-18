@@ -13,8 +13,11 @@ export async function register(eventId: string, student: Student) {
   check(!student.alumni, alumniMessage);
   const event = await get("events", id.parse(eventId), true);
   check(
-    event && visible(event) && event.d.mode === "Internal" &&
-      event.d.ends > local() && (!event.d.registerUntil || event.d.registerUntil > local()),
+    event &&
+      visible(event) &&
+      event.d.mode === "Internal" &&
+      event.d.ends > local() &&
+      (!event.d.registerUntil || event.d.registerUntil > local()),
     "Registration is closed.",
     409,
   );
@@ -223,6 +226,68 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
     );
   } else {
     check(student.roll && student.name, "Complete your profile first.", 400);
+    if (action === "pitch") {
+      await lock("pitch:" + student.id);
+      const previous = key ? await get("pitches", id.parse(key), true) : undefined;
+      if (key)
+        check(
+          previous && previous.owner === student.id && parts[2] === String(previous.revision),
+          "Reload your submissions.",
+          409,
+        );
+      if (previous && parts[3] === "withdraw") {
+        check(
+          ["Submitted", "Under review", "Changes requested", "Shortlisted"].includes(previous.d.status),
+        );
+        await update(previous, { ...previous.d, status: "Withdrawn" });
+        return "/dashboard?ok=1";
+      }
+      check(
+        !previous || ["Changes requested", "Submitted"].includes(previous.d.status),
+        "Editing is closed.",
+        409,
+      );
+      const title = text(100).parse(fields.title);
+      const active = await list(
+        "pitches",
+        sql`owner=${student.id} and d->>'status' not in ('Withdrawn','Declined','Referred to IISF')`,
+      );
+      check(previous || active.length < 5, "Limit of five active submissions.", 400);
+      check(
+        !active.some((x) => x.id !== key && x.d.title.toLowerCase() === title.toLowerCase()),
+        "You already submitted this startup.",
+        409,
+      );
+      const deck = (fields.deck || "").trim();
+      check(
+        !deck || (deck.length <= 1000 && z.url({ protocol: /^https$/ }).safeParse(deck).success),
+        "Use an HTTPS deck link.",
+        400,
+      );
+      const data = {
+        ...snapshot(student),
+        title,
+        deck,
+        stage: z.enum(["Idea", "Prototype", "Pilot", "Revenue"]).parse(fields.stage),
+        problem: text(1500).parse(fields.problem),
+        solution: text(1500).parse(fields.solution),
+        audience: text(300).parse(fields.audience),
+        team: text(500).parse(fields.team),
+        support: text(600).parse(fields.support),
+        referral: fields.referral === "yes" ? "yes" : "",
+        status: "Submitted",
+        internal: previous?.d.internal || "",
+        note: previous?.d.note || "",
+      };
+      if (previous) await update(previous, data);
+      else await add("pitches", data, student.id);
+      await mail(
+        (await settings()).contact.email,
+        "Startup submission",
+        "A private pitch is ready for review in the council panel.",
+      );
+      return "/dashboard?ok=1";
+    }
     if (action === "apply") await apply(parts, fields, student);
     else if (action === "withdraw") {
       await lock("rounds");

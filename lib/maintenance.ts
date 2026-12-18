@@ -10,7 +10,7 @@ export async function purge(days = 180, dry = false) {
   return atomic(async () => {
     await lock("rounds");
     const t = local();
-    const query = sql`kind in ('applications','ideas') and created<now()-${days}*interval '1 day' and not exists (select id from records p where p.id=r.parent and p.kind='rounds' and p.d->>'state'='Active' and p.d->>'starts'<=${t} and p.d->>'ends'>${t})`;
+    const query = sql`(kind in ('applications','ideas') or (kind='pitches' and d->>'status' in ('Declined','Withdrawn','Referred to IISF'))) and created<now()-${days}*interval '1 day' and not exists (select id from records p where p.id=r.parent and p.kind='rounds' and p.d->>'state'='Active' and p.d->>'starts'<=${t} and p.d->>'ends'>${t})`;
     return (
       await rows(
         dry

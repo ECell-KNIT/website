@@ -85,7 +85,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: full,
     description,
-    alternates: { canonical: url, types: { "application/rss+xml": origin() + "/rss.xml" } },
+    alternates: { canonical: url },
     openGraph: {
       url,
       title: full,

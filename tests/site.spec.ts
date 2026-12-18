@@ -101,6 +101,11 @@ test("public mobile pages, dark artwork, metadata, responsive navigation and no 
       await expect(page.locator(".next-event")).toContainText("First pitch");
       expect(await page.evaluate(() => document.fonts.check("16px Space"))).toBe(true);
     }
+    if (url === "/blog") {
+      await expect(page.locator('a[href="/rss.xml"], link[type="application/rss+xml"]')).toHaveCount(0);
+      await expect(page.locator('main a[href="/blog/safe-story"]')).toBeVisible();
+      await expect(page.getByRole("button", { name: "Subscribe", exact: true })).toBeVisible();
+    }
     if (url === "/resources") await expect(page.locator("main")).toContainText("Closed");
     if (url === "/blog/safe-story") await expect(page.locator(".story strong")).toHaveText("Founder");
     if (url === "/events/demo-workshop")
@@ -295,12 +300,11 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
     expect((await download).suggestedFilename()).toBe("council.csv");
   }
 });
-test("health, metadata feeds, unauthorised and missing routes", async ({ request }) => {
+test("health, metadata, unauthorised and missing routes", async ({ request }) => {
   for (const path of [
     "/healthz",
     "/robots.txt",
     "/sitemap.xml",
-    "/rss.xml",
     "/favicon.ico",
     "/site.css",
   ]) {
@@ -312,8 +316,8 @@ test("health, metadata feeds, unauthorised and missing routes", async ({ request
       expect(await r.text()).toContain("demo-workshop");
       expect(await r.text()).not.toContain("/admin");
     }
-    if (path === "/rss.xml") expect(await r.text()).toContain("Safe story");
   }
+  expect((await request.get("/rss.xml")).status()).toBe(404);
   expect((await request.get("/missing")).status()).toBe(404);
   expect((await request.get("/connect", { maxRedirects: 0 })).status()).toBe(307);
   expect((await request.delete("/ideas")).status()).toBe(405);

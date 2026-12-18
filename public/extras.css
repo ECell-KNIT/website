@@ -210,3 +210,53 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
     width: 100%;
   }
 }
+
+.hero .actions { flex-wrap: wrap; }
+.launch {
+  padding: clamp(44px, 6vw, 88px) 0;
+  scroll-margin-top: 16px;
+}
+.launch h2 {
+  margin: 18px 0 32px;
+  font-size: clamp(34px, 4.5vw, 66px);
+}
+.launch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.launch-card {
+  padding: clamp(20px, 2vw, 32px);
+  border: 1px solid #303232;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #1a1c1c, #101111);
+}
+.launch-card:first-child {
+  background: var(--y);
+  color: #101111;
+}
+.launch-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--y);
+}
+.launch-card h3 {
+  margin: 44px 0 12px;
+  font-size: clamp(22px, 1.8vw, 28px);
+  letter-spacing: -.04em;
+}
+.launch-card p { margin: 0; font-size: 15px; }
+.launch-card:first-child :is(div, p) { color: #25250d; }
+.launch-card:is(:hover, :focus-visible) { border-color: var(--y); }
+.launch-card:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .launch-card:hover { transform: translateY(-4px); }
+}
+@media (max-width: 1100px) {
+  .launch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .launch-grid { grid-template-columns: 1fr; }
+  .launch-card h3 { margin-top: 22px; }
+}

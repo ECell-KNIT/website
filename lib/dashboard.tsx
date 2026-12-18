@@ -268,6 +268,9 @@ export async function dashboard(v: View) {
       </>
     );
   }
+  const waiting = await rows<{ id: string; parent: string; d: Data; event: Data; names: string[] }>(sql`
+    select m.id,m.parent,m.d,e.d event,array(select r.d->>'name' from records r where r.kind='rosters' and r.parent=m.parent and r.d->>'code'=m.d->>'code' order by r.pos) names
+    from records m join records e on m.parent=e.id where m.kind='rosters' and m.owner=${u.id}`);
   const mine = await rows<Item & { linked: Data }>(
     sql`select r.*,p.d linked from records r left join records p on p.id=r.parent where r.owner=${u.id} and r.kind in ('pitches','applications','ideas','attendance','requests') order by r.created desc`,
   );
@@ -303,6 +306,12 @@ export async function dashboard(v: View) {
                       <>
                         <p>
                           {ist(p.starts)} · {p.venue}
+                          {d.team && (
+                            <>
+                              <br />
+                              Team · {d.team} · {d.role}
+                            </>
+                          )}
                         </p>
                         {p.ends > local() && d.status !== "Attended" && (
                           <>
@@ -313,7 +322,9 @@ export async function dashboard(v: View) {
                                 src={await QRCode.toDataURL(ticket(i))}
                               />
                             )}
-                            <Form v={v} op={"cancel:" + i.id} button="Cancel registration" danger />
+                            {!d.team && (
+                              <Form v={v} op={"cancel:" + i.id} button="Cancel registration" danger />
+                            )}
                           </>
                         )}
                       </>
@@ -404,6 +415,35 @@ export async function dashboard(v: View) {
       )}
       {await group("pitches", "My startups")}
       {await group("applications", "My applications")}
+      {waiting.map((m) => (
+        <article className="panel" key={m.id}>
+          <div className="label">
+            Pending team · {m.names.length}/{m.event.teamSize}
+          </div>
+          <h3>{m.d.team}</h3>
+          <p>
+            {m.event.title} · {m.names.join(", ")}
+          </p>
+          {(m.event.registerUntil || m.event.starts) > local() && m.event.published === "yes" ? (
+            <p>
+              Invite code · <strong className="notice">{m.d.code}</strong>
+              <br />
+              No seats reserved until everyone joins. Registration ends{" "}
+              {ist(m.event.registerUntil || m.event.starts)}.
+            </p>
+          ) : (
+            <p>Registration unavailable. No tickets issued.</p>
+          )}
+          <Form
+            v={v}
+            op={"squad:" + m.parent + ":leave"}
+            button={m.d.role === "Captain" ? "Disband team" : "Leave team"}
+            danger
+          >
+            <input type="hidden" name="membership" value={m.id} />
+          </Form>
+        </article>
+      ))}
       {await group("attendance", "Registrations and tickets")}
       <h2>My certificates</h2>
       {certs.length

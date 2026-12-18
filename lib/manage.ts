@@ -39,6 +39,7 @@ export function csv(items: Item[], currentYears = new Map<string, string>()) {
       "Year",
       "Current year",
       "Role",
+      "Team",
       "Round or event",
       "Status",
       ...prompts,
@@ -58,6 +59,7 @@ export function csv(items: Item[], currentYears = new Map<string, string>()) {
         data.year,
         currentYears.get(record.owner || "") || "",
         data.role,
+        data.team,
         data.title,
         data.status,
         ...prompts.map((prompt) => (Object.hasOwn(responses, prompt) ? responses[prompt] : "")),
@@ -264,7 +266,15 @@ export async function manage(
   if (action === "delete") {
     allowed("delete");
     check(item && !isSetting(kind) && !["attendance", "reports"].includes(kind));
-    if (kind === "events") await rows(sql`delete from records where kind='gallery' and parent=${key}`);
+    if (kind === "events")
+      check(
+        !(await one(
+          sql`select id from records where parent=${key} and kind in ('attendance','rosters') limit 1`,
+        )),
+        "This event has registered students or pending teams.",
+        409,
+      );
+    if (kind === "events") await rows(sql`delete from records where kind='gallery'  and parent=${key}`);
     await rows(sql`delete from records where id=${key}`);
     return { to };
   }
@@ -383,6 +393,16 @@ export async function manage(
   let vacancies = 0;
   if (kind === "events" && item) {
     const registrations = await list("attendance", sql`parent=${key}`);
+    const pending = await one(
+      sql`select id from records where parent=${item.id} and kind='rosters' limit 1`,
+    );
+    if (pending || registrations.length)
+      check(
+        (item.d.teamSize || "") === (data.teamSize || ""),
+        "Team size is locked once students register.",
+        409,
+      );
+    if (pending) check(data.mode === "Internal", "Keep team registration internal.", 409);
     const occupied = registrations.filter(
       (registration) => registration.d.status !== "Waitlisted",
     ).length;

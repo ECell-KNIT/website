@@ -14,6 +14,8 @@ export const defaults: Record<string, Data> = {
   privacy: {
     notice: `We use the information you submit to run E-Cell KNIT activities.
 
+For team events, teammates can see each other’s names. Each student joins using their own account. A complete team receives individual tickets.
+
 We use your email to verify your account and your name, roll number, branch and year to manage applications, event registrations, attendance and certificates. Council reviewers see your preferred post and answers. Authorised staff can download confidential applications and attendance. Certificate verification shows your name and event to anyone with the code.
 
 Startup submissions and deck links are private to the submitting account and authorised reviewers. Referral requires separate permission. Closed submissions follow the retention period for applications.
@@ -127,10 +129,25 @@ export const catalog: Record<string, Spec[]> = {
       "Registration deadline (IST)",
       "datetime-local?",
       30,
-      "Leave blank to allow registration until the event ends.",
+      "If blank, individual entry closes at event end and team entry at event start.",
       "Internal|External",
     ],
-    ["capacity", "Capacity", "positive", 6, "Further registrations join the waitlist.", "Internal"],
+    [
+      "capacity",
+      "Capacity (students)",
+      "positive",
+      6,
+      "Individual events have a waitlist. Team events admit complete teams only.",
+      "Internal",
+    ],
+    [
+      "teamSize",
+      "Students per team",
+      "text?",
+      2,
+      "Leave blank for individual registration. For teams, enter 2–12 and set capacity in multiples of this number.",
+      "Internal",
+    ],
     ["link", "Registration link", "url", 2048, "", "External"],
     [
       "recap",
@@ -348,6 +365,14 @@ export function validate(kind: string, fields: Data, options: string[]) {
     }
   }
   if (data.starts && data.ends) check(data.starts < data.ends, "Choose an end after the start.", 400);
+  if (kind === "events" && data.teamSize) {
+    check(
+      /^(?:[2-9]|1[0-2])$/.test(data.teamSize) && Number(data.capacity) % Number(data.teamSize) === 0,
+      "Use 2–12 students per team and a capacity divisible by team size.",
+      400,
+    );
+    if (!data.registerUntil) data.registerUntil = data.starts;
+  }
   if (kind === "events" && data.registerUntil) {
     check(data.registerUntil <= data.starts, "Registration must close by the event start.", 400);
   }

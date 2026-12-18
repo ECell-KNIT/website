@@ -10,6 +10,7 @@ import { retryLink } from "../../lib/retry";
 import { cookie } from "../../lib/security";
 const rates: Record<string, number> = {
   scan: 900,
+  squad: 25,
   pitch: 12,
   idea: 120,
   apply: 600,

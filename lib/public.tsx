@@ -182,6 +182,7 @@ export async function home(v: View) {
               <a className="btn" href="/events">
                 Explore events <Arrow />
               </a>
+              <a className="btn outline" href="#founders">For founders ↓</a>
             </div>
           </div>
           <div className="art">
@@ -200,6 +201,30 @@ export async function home(v: View) {
           <time dateTime={event.d.starts + "+05:30"}>{ist(event.d.starts)}</time>
         </a>
       )}
+      <section className="wrap launch" id="founders" aria-labelledby="launch-title">
+        <div className="label">For founders</div>
+        <h2 id="launch-title">What do you need<span>?</span></h2>
+        <div className="launch-grid">
+          {[
+            ["/mentors", "Find a mentor", "Discuss your idea and request a session with a mentor.", "M3 4h18v12H9l-6 5z M7 8h10M7 12h6"],
+            ["/connect", "Find a co-founder", v.student ? "Browse student profiles and request a connection." : "Sign in to meet KNIT students looking for teammates.", "M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2 21v-2a6 5 0 0 1 12 0v2 M19 8v8m-4-4h8"],
+            ["/resources", "Explore resources", "Browse guides, funding schemes and application deadlines.", "M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3z M12 6v15"],
+            ["/startups", "Discover startups", "See what KNIT founders are building and meet the teams.", "M4 20V10h5v10M9 20V4h7v16M16 12h4v8M2 20h20"],
+          ].map(([href, title, description, icon]) => (
+            <a key={href} href={href} className="launch-card">
+              <div>
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                  <path d={icon} />
+                </svg>
+                <Arrow />
+              </div>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </a>
+          ))}
+        </div>
+      </section>
       <section className="wrap about" id="about">
         <div>
           <div className="label">About us</div>

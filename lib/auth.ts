@@ -23,6 +23,12 @@ export type Identity = { admin?: Admin; student?: Student; pending?: Admin };
 // An explicit section grant overrides the role defaults. Viewing is always required.
 export function can(admin: Admin | undefined, kind: string, permission = "view") {
   if (!admin?.active || !admin.device) return false;
+  if (kind === "analytics")
+    return (
+      admin.role === "director" &&
+      permission === "view" &&
+      (!admin.grants.analytics || admin.grants.analytics.includes("view"))
+    );
   if (kind === "students" && admin.role !== "director") return false;
   const grants = admin.grants[kind] ?? roles[admin.role]?.[kind] ?? roles[admin.role]?.["*"] ?? [];
   return grants.includes("view") && grants.includes(permission);

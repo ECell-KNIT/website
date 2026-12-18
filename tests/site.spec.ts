@@ -222,10 +222,16 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
   await page.fill("[name=code]", totp(secret, Math.floor(Date.now() / 30000)));
   await submit(page);
   await expect(page.locator("h1")).toContainText("Overview");
+  await page.goto("/admin/analytics");
+  await expect(page.locator("main")).toContainText("Unique attendees");
+  await page.getByRole("link", { name: "30 days", exact: true }).click();
+  await expect(page).toHaveURL(/period=30/);
+  await expect(page.locator("main")).toContainText("Startup submissions");
   for (const k of [
     "people",
     "events",
     "rounds",
+    "analytics",
     "applications",
     "pitches",
     "ideas",

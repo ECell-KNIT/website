@@ -78,34 +78,69 @@ export function Header({ v }: { v: View }) {
 }
 export function Footer({ v }: { v: View }) {
   const d = v.site.contact;
+
   return (
-    <footer>
+    <footer className="ec-footer">
       <div className="wrap">
-        <div>© {local().slice(0, 4)} E-Cell KNIT · Sultanpur</div>
-        <div className="links">
-          {![
-            "/privacy",
-            "/ideas",
-            "/recruitment",
-            "/signin",
-            "/blog",
-            "/mentors",
-            "/dashboard/profile",
-            "/dashboard/finder",
-          ].includes(v.path) &&
-            !v.path.startsWith("/events/") && <a href="/privacy">Privacy notice</a>}
-          {d.email && <a href={"mailto:" + d.email}>{d.email}</a>}
-          {["Instagram", "LinkedIn", "YouTube"].map(
-            (k) =>
-              d[k.toLowerCase()] && (
-                <a key={k} href={d[k.toLowerCase()]}>
-                  {k} <Arrow />
+        <div className="ec-grid">
+          <div>
+            <div className="brand">
+              <img src="/knit.jpg" alt="" width="44" height="44" />
+              E-Cell <span>KNIT</span>
+            </div>
+
+            <div className="ec-address">
+              Entrepreneurship Cell<br />
+              Kamla Nehru Institute of Technology<br />
+              Sultanpur, Uttar Pradesh
+            </div>
+          </div>
+
+          <div>
+            <strong>Community</strong>
+            <a href="/events">Events</a>
+            <a href="/team">Team</a>
+            <a href="/alumni">Alumni</a>
+            <a href="/recruitment">Join the council</a>
+          </div>
+
+          <div>
+            <strong>For founders</strong>
+            <a href="/startups">Startups</a>
+            <a href="/mentors">Find a mentor</a>
+            <a href="/resources">Resources</a>
+            <a href="/blog">Founder stories</a>
+          </div>
+
+          <div>
+            <strong>Connect</strong>
+
+            {d.email && (
+              <a href={"mailto:" + d.email}>{d.email}</a>
+            )}
+
+            {["Instagram", "LinkedIn", "YouTube"].map((name) => {
+              const url = d[name.toLowerCase()];
+
+              return url ? (
+                <a key={name} href={url}>
+                  {name} <Arrow />
                 </a>
-              ),
-          )}
-          <a href="https://www.knit.ac.in/">
-            KNIT website <Arrow />
-          </a>
+              ) : null;
+            })}
+
+            <a href="/sponsors">Partners</a>
+
+            <a href="https://www.knit.ac.in/">
+              KNIT website <Arrow />
+            </a>
+          </div>
+        </div>
+
+        <div className="ec-base">
+          <div>© {local().slice(0, 4)} E-Cell KNIT</div>
+          <a href="/privacy">Privacy notice</a>
+          <a href="#top">Back to top ↑</a>
         </div>
       </div>
     </footer>

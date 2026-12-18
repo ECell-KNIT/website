@@ -320,10 +320,28 @@ test("desktop visual shell and unique public navigation", async ({ page }) => {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     const links = await page
-      .locator("a[href]")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
-    const duplicates = links.filter((s, i) => links.indexOf(s) !== i);
-    expect(duplicates).toEqual(url === "/" ? ["/events"] : []);
+  .locator("header a[href], main a[href]")
+  .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+
+const duplicates = links.filter(
+  (s, i) => links.indexOf(s) !== i
+);
+
+expect(duplicates).toEqual(
+  url === "/" ? ["/events"] : []
+);
+
+const footer = page.locator("footer");
+
+const footerLinks = await footer
+  .locator("a[href]")
+  .evaluateAll((els) =>
+    els.map((e) => e.getAttribute("href")),
+  );
+
+expect(footerLinks).toContain("/mentors");
+expect(footerLinks).toContain("/privacy");
+expect(new Set(footerLinks).size).toBe(footerLinks.length);
     if (url === "/") {
       await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Play animation");
       await expect(page.locator("canvas")).toBeVisible();

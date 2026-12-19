@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement to the E-Cell KNIT website.
+title: "[Feature] "
+labels: ["enhancement"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is public. Keep private startup ideas
+        and personal data out of it.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you facing?
+      placeholder: I often miss registration deadlines for events.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What change would help?
+      placeholder: Let me add a registration deadline to my calendar.
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How would you know the feature works?
+      placeholder: I can save the correct deadline from the event page.

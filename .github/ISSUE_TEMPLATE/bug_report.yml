@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a problem with the E-Cell KNIT website.
+title: "[Bug] "
+labels: ["bug"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Leave out student data, OTPs and private links.
+        [Report security issues privately](https://github.com/ECell-KNIT/website/security/advisories/new).
+
+  - type: input
+    id: page
+    attributes:
+      label: Affected page
+      placeholder: "/events"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the actions that triggered the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: "Android 15, Chrome"

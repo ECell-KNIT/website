@@ -1,6 +1,6 @@
 {
   "name": "ecell-knit",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "KNIT Sultanpur Entrepreneurship Cell website, student dashboard and council administration.",
   "scripts": {
     "test": "vitest run",
@@ -12,7 +12,7 @@
     "worker": "node --env-file-if-exists=.env --import tsx worker.ts",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-   "lint": "biome lint app lib tests cli.ts migrate.ts server.ts worker.ts playwright.config.ts vitest.config.ts public/enhance.js public/scan.js"
+    "lint": "biome lint app lib tests cli.ts migrate.ts server.ts worker.ts playwright.config.ts vitest.config.ts public/enhance.js public/scan.js"
   },
   "keywords": [],
   "author": "",

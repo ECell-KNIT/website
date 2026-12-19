@@ -99,7 +99,7 @@ The supplied configuration requires a real hostname and working mail credentials
 | Original assets | Byte comparison passed for site.css, bulb.js, local fonts and licences, icons, knit.jpg and og-banner.png |
 | Playwright | 7 passing Chromium journeys against the clean production build, including disabled JavaScript, a scanned ticket decoded from the dashboard QR, responsive navigation, authentication, saved question choices and CSV download |
 
-## Version 1.1.0
+## Version 1.0.0
 
 See [upgrade notes](OPERATIONS.md#upgrades) for email identity, session invalidation and validation changes. The strict KNIT domain now defaults on. The former manual profile flow remains available for external addresses only in explicitly open mode. Study-year corrections are director-only. The previous feature inventory above describes the earlier rebuild.
 

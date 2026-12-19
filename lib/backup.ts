@@ -30,7 +30,10 @@ async function integrity(path: string) {
   const { stdout } = await pg("pg_restore", ["--list", path]);
   for (const t of ["migrations", "admins", "records", "sessions", "jobs", "students"])
     check(stdout.includes(" TABLE public " + t + " "), "Incomplete database archive.");
-  await pg("pg_restore", ["--file=/dev/null", path]);
+  await pg("pg_restore", [
+  `--file=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
+  path,
+]);
 }
 async function safeRoot() {
   await mkdir(root(), { recursive: true, mode: 0o700 });

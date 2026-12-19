@@ -1,5 +1,3 @@
-# E-Cell KNIT
-
 <div align="center">
 
 <img src="./public/knit.jpg" width="130" alt="E-Cell KNIT Logo">

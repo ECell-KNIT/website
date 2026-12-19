@@ -29,10 +29,15 @@ createServer(async (req, res) => {
     ["127.0.0.1", "localhost", "::1"].includes(hostname)
   ) {
     headers["Content-Security-Policy"] =
-      headers["Content-Security-Policy"].replace(
-        "script-src 'self'",
-        "script-src 'self' 'unsafe-eval'",
-      );
+  headers["Content-Security-Policy"]
+    .replace(
+      "script-src 'self'",
+      "script-src 'self' 'unsafe-eval'",
+    )
+    .replace(
+      "style-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+    );
   }
   for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
   res.setHeader("Cache-Control", "private, no-store");

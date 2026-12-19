@@ -1,6 +1,105 @@
 # E-Cell KNIT
 
-Public website, student dashboard and council panel for Kamla Nehru Institute of Technology, Sultanpur. Use Node 24.7+ and PostgreSQL 17 on Linux or WSL2. Start with an empty local database owned by the application role.
+<div align="center">
+
+<img src="./public/knit.jpg" width="130" alt="E-Cell KNIT Logo">
+
+# E-Cell KNIT
+
+### Entrepreneurship Cell
+Kamla Nehru Institute of Technology, Sultanpur
+
+**Official Website & Management Platform**
+
+[![CI](https://github.com/ECell-KNIT/website/actions/workflows/ci.yml/badge.svg)](https://github.com/ECell-KNIT/website/actions/workflows/ci.yml)
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+
+[Setup](#get-it-running) · [Configuration](#configuration) · [Deployment](#deploy) · [Testing](#testing) · [Documentation](#guides)
+
+</div>
+
+---
+
+## Overview
+
+The official digital platform of the Entrepreneurship Cell,
+KNIT Sultanpur, developed to support student entrepreneurship,
+innovation and collaboration across the institute.
+
+The platform brings event management, startup submissions,
+mentorship, student engagement and council administration
+together in one application.
+
+## Features
+
+### Student Portal
+
+- Passwordless email-based authentication
+- Individual and team-based event registration
+- Student dashboard and participation records
+- QR-based event tickets and certificates
+- Startup idea submissions
+- Co-founder discovery and networking
+- Mentorship requests
+
+### Public Website
+
+- Upcoming and past events
+- Startup showcase
+- Team and alumni directory
+- Founder stories and entrepreneurship resources
+- Idea Notebook
+- Newsletter subscriptions
+- Council recruitment
+
+### Council Administration
+
+- Role-based access control
+- Two-factor authentication
+- Event and registration management
+- QR-based attendance verification
+- Startup submission management
+- Participation analytics
+- Content management
+- Activity logs
+
+## Technology Stack
+
+| Category | Technologies |
+|----------|--------------|
+| Frontend | Next.js, React, TypeScript, CSS |
+| Backend | Node.js, Custom HTTP Server |
+| Database | PostgreSQL, Drizzle ORM |
+| Validation | Zod |
+| Email | Nodemailer |
+| Media Processing | Sharp |
+| Testing | Vitest, Playwright |
+| Code Quality | Biome |
+| Infrastructure | Docker, Docker Compose, Caddy |
+| Continuous Integration | GitHub Actions |
+
+## Security
+
+- Student email verification
+- Administrator two-factor authentication
+- Role-based authorization
+- Content Security Policy
+- Request rate limiting
+- Signed forms and session management
+- Database backup and recovery procedures
+
+## Prerequisites
+
+- Node.js 24.7+
+- PostgreSQL 17
+- npm
+- Linux or WSL2 (recommended)
+- SMTP credentials for email delivery
+
+Start with an empty local database owned by the application role.
 
 ## Get it running
 

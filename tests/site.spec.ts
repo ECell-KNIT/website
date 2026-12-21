@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { test, expect, type Page } from "@playwright/test";
 import { ticket } from "../lib/manage";
 import { randomBytes } from "node:crypto";
@@ -58,6 +59,52 @@ test.afterAll(async () => {
   await pool.end();
 });
 const submit = (p: Page) => p.locator('form button[type="submit"]').first().click();
+test("keyboard users can skip navigation and close the mobile menu", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const menu = page.locator(".menu");
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#nav a").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+});
+
+test("public pages pass automated WCAG A and AA checks", async ({ page }) => {
+  test.setTimeout(180000);
+  for (const path of [
+    "/",
+    "/events",
+    "/events/demo-workshop",
+    "/ideas",
+    "/signin",
+    "/blog",
+    "/privacy",
+    "/recruitment",
+  ]) {
+    await page.goto(path);
+    await page.evaluate(axe.source);
+    const issues = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const result = await (window as typeof window & { axe: typeof axe }).axe.run({
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      });
+      return result.violations.map((v) => ({
+        rule: v.id,
+        nodes: v.nodes.map((n) => n.target.join(" ")),
+      }));
+    });
+    expect.soft(issues, path).toEqual([]);
+  }
+});
 test("public mobile pages, dark artwork, metadata, responsive navigation and no script leaks", async ({
   page,
 }) => {

@@ -185,7 +185,7 @@ export default async function Page({ params, searchParams }: Props) {
   return (
     <>
       <Header v={v} />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         {q.ok === "1" && (
           <p className="wrap notice" role="status" aria-live="polite">
             Changes saved.

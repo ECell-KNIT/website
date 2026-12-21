@@ -47,7 +47,7 @@ export function Header({ v }: { v: View }) {
       <header>
         <div className="wrap bar">
           <a href="/" className="brand">
-            <img src="/knit.jpg" width="50" height="50" alt="" />
+            <img src="/knit.webp" width="50" height="50" alt="" />
             E-Cell <span>KNIT</span>
           </a>
           {!v.path.startsWith("/admin") && (
@@ -85,7 +85,7 @@ export function Footer({ v }: { v: View }) {
         <div className="ec-grid">
           <div>
             <div className="brand">
-              <img src="/knit.jpg" alt="" width="44" height="44" />
+              <img src="/knit.webp" alt="" width="44" height="44" />
               E-Cell <span>KNIT</span>
             </div>
 

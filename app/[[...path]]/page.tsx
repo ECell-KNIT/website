@@ -73,11 +73,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     site.homepage.intro
   ).slice(0, 200);
   const url = origin() + path,
-    banner = existsSync("public/og-banner.png");
+    banner = existsSync("public/og-banner.jpg");
   const images = [
     {
       url:
-        origin() + (item?.d.photo ? "/images/" + item.d.photo : banner ? "/og-banner.png" : "/knit.jpg"),
+        origin() + (item?.d.photo ? "/images/" + item.d.photo : banner ? "/og-banner.jpg" : "/knit.webp"),
       alt: title,
       ...(!item?.d.photo && banner ? { width: 1200, height: 630 } : {}),
     },

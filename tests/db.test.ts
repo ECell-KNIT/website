@@ -456,7 +456,7 @@ it("restricts category order to a complete, unique list", async () => {
   expect((await list("categories"))[0].id).toBe(second.id);
 });
 it("permits view-only media preview only for matching resources and repairs a lost thumbnail", async () => {
-  const f = await photo(await readFile("public/knit.jpg"), true);
+  const f = await photo(await readFile("public/knit.webp"), true);
   const i = await add("people", {
     ...f,
     group: "Team",

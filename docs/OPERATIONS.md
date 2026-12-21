@@ -49,7 +49,7 @@ Confirm the institute domain policy, branch labels, roll example and pattern, co
 
 Use a maintained Linux distribution, Docker Engine and the Compose v2 plugin. Allow public TCP 80 and 443 and optionally UDP 443. Restrict SSH to trusted operators. Keep the application, database and mail worker ports private. Set DNS A and, if reachable over IPv6, AAAA for the site hostname before starting Caddy. Allow outbound SMTP, DNS and certificate issuance. Synchronise the VPS clock.
 
-1. Install the release under /srv/knit. Copy .env.example to .env, limit it to the operating account and generate two independent random strings with `openssl rand -hex 48`. Set one as SECRET_KEY and the other as POSTGRES_PASSWORD. Use hex for the latter so URL interpolation is safe. Back up the secrets separately. Set DOMAIN to your DNS hostname and ORIGIN to https:// followed by that exact hostname. Do not put a scheme or path in DOMAIN. Set LOCAL_HTTP=0 and TRUST_PROXY=1. Configure the mail variables. Never commit .env.
+1. Install the release under /srv/knit. Copy .env.example to .env, limit it to the operating account and generate four independent random strings with `openssl rand -hex 48`. Set separate values for SECRET_KEY, POSTGRES_PASSWORD, POSTGRES_MIGRATOR_PASSWORD and POSTGRES_APP_PASSWORD. Use independent hexadecimal secrets for safe URL interpolation. Back up the secrets separately. Set DOMAIN to your DNS hostname and ORIGIN to https:// followed by that exact hostname. Do not put a scheme or path in DOMAIN. Set LOCAL_HTTP=0 and TRUST_PROXY=1. Configure the mail variables. Never commit .env.
 2. Compose overrides DATABASE_URL, DATA_DIR, BACKUP_DIR, BIND, PORT, LOCAL_HTTP and TRUST_PROXY inside the services. The image uses a non-root Node account. Database, media, archive and Caddy state use named volumes. Only Caddy publishes ports. Do not bind the Node port externally or add untrusted containers to the internal network. The bundled Postgres image creates knit as the initial database administrator. Protect the database password and isolate this instance to this site.
 3. Check configuration, build once, migrate and start. Use the first two CLI commands for a fresh installation only.
 
@@ -59,12 +59,12 @@ docker compose config --quiet
 docker compose build app
 docker compose up -d
 docker compose ps -a
-docker compose exec app npm run cli -- create-admin councilowner director
-docker compose exec app npm run cli -- enroll-totp councilowner
+docker compose run --rm admin-cli create-admin councilowner director
+docker compose run --rm admin-cli enroll-totp councilowner
 docker compose logs --tail 60 app worker maintenance proxy
 ```
 
-The migration container should exit successfully. The app, mail worker and scheduler wait for that migration. Caddy obtains and renews the certificate and redirects HTTP. Caddy overwrites X-Real-IP with its immediate peer. A second proxy or CDN would require a separate trust configuration. A client presented directly to this configuration must reach Caddy first. The app validates Host against ORIGIN. No client forwarding header is trusted in local mode. A forwarded header with trust disabled raises one redacted error per process.
+The init-roles, migrate and permissions containers must complete successfully before the application, worker and maintenance services start. Caddy obtains and renews the certificate and redirects HTTP. Caddy overwrites X-Real-IP with its immediate peer. A second proxy or CDN would require a separate trust configuration. A client presented directly to this configuration must reach Caddy first. The app validates Host against ORIGIN. No client forwarding header is trusted in local mode. A forwarded header with trust disabled raises one redacted error per process.
 
 4. From outside the VPS, check the HTTP redirect, HTTPS certificate and final headers. Replace the example hostname below.
 
@@ -89,7 +89,7 @@ npm run cli -- password editorone
 npm run cli -- disable editorone
 ```
 
-Those are independent examples. The grant command replaces all permissions for that one section. An empty list denies the section. Include view with any additional privileges. The available verbs are view, create, edit, delete and export. Some sections have no create or delete workflow. Separate export permission is needed for CSV and for sending a newsletter. Changing credentials or access revokes current sessions. Prefix npm with `docker compose exec app` on the VPS.
+Those are independent examples. The grant command replaces all permissions for that one section. An empty list denies the section. Include view with any additional privileges. The available verbs are view, create, edit, delete and export. Some sections have no create or delete workflow. Separate export permission is needed for CSV and for sending a newsletter. Changing credentials or access revokes current sessions. On the VPS, replace `npm run cli --` with `docker compose run --rm admin-cli`.
 
 | Role | Starting access |
 |---|---|
@@ -170,8 +170,9 @@ Rehearse in an isolated deployment first. Use the matching SECRET_KEY, PostgreSQ
 ```sh
 docker compose stop proxy app worker maintenance
 docker compose up -d db
-docker compose run --rm --no-deps maintenance npm run cli -- restore /backups/ARCHIVE.knit
+docker compose run --rm --no-deps admin-cli restore /backups/ARCHIVE.knit
 docker compose run --rm --no-deps migrate
+docker compose run --rm --no-deps permissions
 docker compose up -d
 ```
 
@@ -184,7 +185,7 @@ Restored sessions, email challenges and receipts are cleared. Pending deliveries
 For 1.0.0 set ALLOWED_DOMAINS=knit.ac.in explicitly on older servers. An old empty value still enables open mode. Copy the new roll pattern, example and campus limits from .env.example. Migration 003 invalidates student sessions and leaves historical snapshots intact. Existing KNIT accounts acquire verified details on the next sign-in. Resolve conflicting legacy roll claims with the council before reissuing access. Migration 004 rejects malformed enum values. Inspect invalid records on a private staging copy before upgrading. Migration 005 adds the public cache revision. Never modify the applied files.
 
 1. Read the release notes. Back up and test restoring on a separate host. Stop writes and preserve .env and named volumes. Keep the Compose project name knit. Never use `docker compose down -v` during an upgrade.
-2. Put the new source in a clean directory. Keep the same private settings, hostname and key. Run `docker compose build app`, stop the previous app and worker, run `docker compose run --rm --no-deps migrate` against the running database and then `docker compose up -d`. Ordered SQL files in migrations are applied once inside a transaction. Do not edit previously applied files.
+2. Put the new source in a clean directory. Keep the same private settings, hostname and key. Run `docker compose build app`, stop the previous app and worker, stop maintenance, then run `docker compose run --rm --no-deps init-roles`, `docker compose run --rm --no-deps migrate` and `docker compose run --rm --no-deps permissions` in order against the running database. Stop if any command fails and then `docker compose up -d`. Ordered SQL files in migrations are applied once inside a transaction. Do not edit previously applied files.
 3. Check the running version, cookies, security headers, SSR pages with scripts disabled, account access, mail history and backup destination. Roll back with the matching application and database archive if a migration is incompatible.
 4. A Django SQLite installation is a separate import project. Do not pass SQLite ZIPs to this restore command. Follow the data mapping in CHANGES.md. Re-enrol administrators and never import Django sessions.
 

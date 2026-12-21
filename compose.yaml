@@ -1,10 +1,14 @@
 name: knit
+
 x-service: &service
   build: .
   image: knit-council:local
   env_file: .env
   environment:
-    DATABASE_URL: postgres://knit:${POSTGRES_PASSWORD:?set a URL-safe database password}@db:5432/knit
+    DATABASE_URL: postgres://ecell_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}@db:5432/knit
+    POSTGRES_PASSWORD: ""
+    POSTGRES_MIGRATOR_PASSWORD: ""
+    POSTGRES_APP_PASSWORD: ""
     BIND: 0.0.0.0
     PORT: "3000"
     TRUST_PROXY: "1"
@@ -14,8 +18,8 @@ x-service: &service
   init: true
   restart: unless-stopped
   depends_on:
-    db:
-      condition: service_healthy
+    permissions:
+      condition: service_completed_successfully
   volumes:
     - media:/data
   security_opt:
@@ -32,46 +36,120 @@ services:
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "knit"]
+      test: ["CMD", "pg_isready", "-U", "knit", "-d", "knit"]
       interval: 5s
       timeout: 4s
       retries: 20
-    command: ["postgres","-c","log_min_error_statement=panic","-c","log_parameter_max_length_on_error=0","-c","log_error_verbosity=terse"]
-  migrate:
-    <<: *service
+    command:
+      - postgres
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_error_verbosity=terse
+
+  init-roles:
+    image: postgres:17-trixie
     restart: "no"
-    command: ["npm","run","migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: knit
+      PGUSER: knit
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?set POSTGRES_MIGRATOR_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+    volumes:
+      - ./docker/init-roles.sql:/scripts/init-roles.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/scripts/init-roles.sql"]
+
+  migrate:
+    build: .
+    image: knit-council:local
+    restart: "no"
+    depends_on:
+      init-roles:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://ecell_migrator:${POSTGRES_MIGRATOR_PASSWORD:?set POSTGRES_MIGRATOR_PASSWORD}@db:5432/knit
+    command: ["npm", "run", "migrate"]
+    security_opt:
+      - no-new-privileges:true
+
+  permissions:
+    image: postgres:17-trixie
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: db
+      PGDATABASE: knit
+      PGUSER: ecell_migrator
+      PGPASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?set POSTGRES_MIGRATOR_PASSWORD}
+    volumes:
+      - ./docker/app-permissions.sql:/scripts/app-permissions.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/scripts/app-permissions.sql"]
+
   app:
     <<: *service
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+
   worker:
     <<: *service
-    command: ["npm","run","worker"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+    command: ["npm", "run", "worker"]
+
   maintenance:
     <<: *service
     volumes:
       - media:/data
       - archives:/backups
-    command: ["sh","nightly.sh"]
+    command: ["sh", "nightly.sh"]
+  admin-cli:
+    build: .
+    image: knit-council:local
+    profiles: ["admin"]
+    restart: "no"
+    init: true
+    stdin_open: true
+    tty: true
+    environment:
+      DATABASE_URL: postgres://ecell_migrator:${POSTGRES_MIGRATOR_PASSWORD:?set POSTGRES_MIGRATOR_PASSWORD}@db:5432/knit
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      ORIGIN: ${ORIGIN:?set ORIGIN}
+      LOCAL_HTTP: "0"
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      ROLL_NUMBER_PATTERN: ${ROLL_NUMBER_PATTERN}
+      ROLL_EXAMPLE: ${ROLL_EXAMPLE:-25204}
+      ACADEMIC_YEAR_START_MONTH: ${ACADEMIC_YEAR_START_MONTH:-8}
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    volumes:
+      - media:/data
+      - archives:/backups
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["npm", "run", "cli", "--"]
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN}
-    ports: ["80:80","443:443","443:443/udp"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - tls:/data
       - caddy:/config
-    depends_on: [app]
+    depends_on:
+      - app
+
 volumes:
   database:
   media:

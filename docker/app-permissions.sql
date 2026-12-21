@@ -37,6 +37,10 @@ GRANT SELECT, INSERT, DELETE
 ON public.challenges, public.receipts
 TO ecell_app;
 
+-- Limited consent records and retention cleanup.
+REVOKE ALL PRIVILEGES ON TABLE public.consent_events FROM ecell_app;
+GRANT SELECT, INSERT, DELETE ON public.consent_events TO ecell_app;
+
 -- Activity logging.
 GRANT SELECT, INSERT
 ON public.activity TO ecell_app;

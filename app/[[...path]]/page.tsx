@@ -1,3 +1,4 @@
+import { privacyRequests } from "../../lib/consent";
 import { publicPage } from "../../lib/public-cache";
 import { Enhance } from "../enhance";
 import { cache, type ReactNode } from "react";
@@ -8,7 +9,7 @@ import type { Metadata } from "next";
 import { z } from "zod";
 import { takeDraft } from "../../lib/retry";
 import { who } from "../../lib/auth";
-import { origin, local } from "../../lib/core";
+import { origin, local, limit } from "../../lib/core";
 import { type Data, sql, one } from "../../lib/db";
 import { settings } from "../../lib/catalog";
 import {
@@ -77,7 +78,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const images = [
     {
       url:
-        origin() + (item?.d.photo ? "/images/" + item.d.photo : banner ? "/og-banner.jpg" : "/knit.webp"),
+        origin() +
+        (item?.d.photo ? "/images/" + item.d.photo : banner ? "/og-banner.jpg" : "/knit.webp"),
       alt: title,
       ...(!item?.d.photo && banner ? { width: 1200, height: 630 } : {}),
     },
@@ -145,6 +147,45 @@ export default async function Page({ params, searchParams }: Props) {
       body = (
         <section className="privacy-copy">
           <p>{site.privacy.notice}</p>
+          <h2>Privacy requests</h2>
+          {v.student && site.contact.email && process.env.SMTP_HOST && (
+            <>
+              {q.queued === "1" && (
+                <p role="status">Request queued for council review. This does not confirm completion.</p>
+              )}
+              <Form v={v} op="privacy" button="Send privacy request">
+                <p>
+                  Your account email and request will be sent to the council for follow-up. This does not
+                  automatically delete data.
+                </p>
+                <Field name="kind" label="Request type" options={[...privacyRequests]} />
+                <Field name="scope" label="Activity or purpose (no sensitive details)" max={150} />
+              </Form>
+            </>
+          )}
+          <p>
+            To request access, correction, erasure or withdrawal, or to raise a grievance, contact the
+            council
+            {site.contact.email ? (
+              <>
+                {" "}
+                at{" "}
+                <a
+                  className="textlink"
+                  href={"mailto:" + site.contact.email + "?subject=Privacy%20request"}
+                >
+                  {site.contact.email}
+                </a>
+              </>
+            ) : null}{" "}
+            or the professor in charge at KNIT Sultanpur. Mention the activity and approximate date.
+            Never send passwords or sign-in codes.
+          </p>
+          <p>
+            For forms with a consent checkbox, we record the purpose, notice version and time. Signed-in
+            student submissions also include your account ID, except for newsletter and sign-in requests.
+            These records are scheduled for cleanup after {limit("RETENTION_DAYS", 180)} days.
+          </p>
         </section>
       );
     else if (base === "signin") {

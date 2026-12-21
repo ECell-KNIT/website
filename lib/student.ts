@@ -1,3 +1,4 @@
+import { privacyRequests } from "./consent";
 import { z } from "zod";
 import { sql, rows, one, get, add, list, lock, update, type Data, type Student, type Item } from "./db";
 import { check, text, email, id, local, datetime, sign, token, origin, ist, same } from "./core";
@@ -191,6 +192,23 @@ export async function community(action: string, key: string, fields: Data, stude
 // Dispatch student forms using the session owner, never a submitted student ID.
 export async function studentAction(parts: string[], fields: Data, student: Student) {
   const [action, key] = parts;
+  if (action === "privacy") {
+    const kind = z.enum(privacyRequests).parse(fields.kind);
+    const scope = text(150).parse(fields.scope);
+    const to = (await settings()).contact.email;
+    check(
+      to && process.env.SMTP_HOST,
+      "Contact the professor in charge. Online privacy requests are unavailable.",
+      503,
+    );
+    check(
+      await attempt("privacy:" + student.id, 5, 3600),
+      "Please contact the council directly or retry in an hour.",
+      429,
+    );
+    await mail(to, "Privacy request", kind + "\nAccount: " + student.email + "\nActivity: " + scope);
+    return "/privacy?queued=1";
+  }
   if (action === "profile") {
     check(!fields.name?.includes("@"), "Enter your name without an email address.", 400);
     if (isKnit(student.email)) {

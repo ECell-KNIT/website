@@ -88,15 +88,6 @@ export async function directory(v: View, detail?: Item) {
         })}
         {!items.length && empty("No profiles have been published yet.")}
       </div>
-      {k === "mentors" && v.student && (
-        <p className="consent">
-          By requesting a session you agree to the{" "}
-          <a className="textlink" href="/privacy">
-            privacy notice
-          </a>
-          .
-        </p>
-      )}
     </>
   );
 }
@@ -170,7 +161,7 @@ export async function blog(v: View, detail?: Item) {
         {!posts.length && empty("No stories have been published yet.")}
       </div>
       <h2>Newsletter</h2>
-      <Form v={v} className="narrow" op="subscribe" button="Subscribe" consent>
+      <Form v={v} className="narrow" op="subscribe" button="Subscribe">
         <Field
           label="Email"
           name="email"

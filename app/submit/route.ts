@@ -1,3 +1,5 @@
+import { checkConsent, purposeFor } from "../../lib/consent";
+import { settings } from "../../lib/catalog";
 import { logFailure } from "../../lib/log";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -102,6 +104,14 @@ export async function POST(request: Request) {
         retry = () => retryLink(fields._back || "/", seed, sessionId, operation, form);
         const identity = await who(sessionId, true);
         const student = identity.student;
+        if (purposeFor(operation)) {
+          const version = checkConsent(operation, form, (await settings()).privacy.notice);
+          // Public submissions must not link a browser to a student account by default.
+          const owner = action === "magic" || action === "subscribe" ? null : (student?.id ?? null);
+          await one(
+            sql`insert into consent_events(student,purpose,notice_version) values(${owner},${action},${version})`,
+          );
+        }
         if (["password", "otp", "logout", "magic", "redeem"].includes(action))
           return login(action, fields, identity, sessionId, ip);
         if (action === "admin") {

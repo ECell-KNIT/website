@@ -3,7 +3,7 @@ import { readFile, readdir, lstat, rm, mkdir, access } from "node:fs/promises";
 import { join } from "node:path";
 import { rows, sql, atomic, lock, add, one, update } from "./db";
 import { promote } from "./manage";
-import { origin, check, local, open } from "./core";
+import { origin, check, local, open, limit } from "./core";
 import { root, filename, photo } from "./media";
 export async function purge(days = 180, dry = false) {
   z.number().int().positive().max(36500).parse(days);
@@ -61,6 +61,9 @@ export async function cleanup(dry = false, repair = false) {
   });
 }
 export async function sweep() {
+  await rows(
+    sql`delete from consent_events where recorded_at<now()-${limit("RETENTION_DAYS", 180)}*interval '1 day'`,
+  );
   for (const table of ["buckets", "sessions", "challenges", "receipts"])
     await rows(sql`delete from ${sql.identifier(table)} where expires<now()`);
   await rows(

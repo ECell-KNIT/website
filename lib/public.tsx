@@ -457,20 +457,20 @@ export async function events(v: View, detail?: Item) {
                       </p>
                       <details open>
                         <summary>Create a team</summary>
-                        <Form v={v} op={"squad:" + i.id + ":create"} button="Create team" consent>
+                        <Form v={v} op={"squad:" + i.id + ":create"} button="Create team">
                           <Field label="Team name" name="team" max={60} />
                         </Form>
                       </details>
                       <details>
                         <summary>Join with an invite</summary>
-                        <Form v={v} op={"squad:" + i.id + ":join"} button="Join team" consent>
+                        <Form v={v} op={"squad:" + i.id + ":join"} button="Join team">
                           <Field label="Team code" name="code" max={12} />
                         </Form>
                       </details>
                     </div>
                   )
                 ) : (
-                  <Form v={v} op={"register:" + i.id} button="Register" consent>
+                  <Form v={v} op={"register:" + i.id} button="Register">
                     <p>
                       {v.student?.name} · {v.student?.roll} · {d.capacity} seats. When full,
                       registrations join the waitlist.
@@ -526,7 +526,7 @@ export function ideas(v: View) {
       </div>
       <div className="form-wrap">
         <p className="required-key">* required</p>
-        <Form className="paper" v={v} op="idea" button="Send idea" consent>
+        <Form className="paper" v={v} op="idea" button="Send idea">
           <div className="stamp">
             E-Cell KNIT &nbsp; / &nbsp; {ist(new Date(), { dateStyle: "medium" })}
           </div>
@@ -615,7 +615,6 @@ export async function recruitment(v: View) {
                 v={v}
                 op={"apply:" + current.id + ":" + (prev?.id || "new") + ":" + (prev?.revision || 0)}
                 button={prev ? "Save application" : "Submit application"}
-                consent
               >
                 <input type="hidden" name="version" value={version(current)} />
                 <p>

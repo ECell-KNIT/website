@@ -1,3 +1,4 @@
+import { noticeVersion, purposeFor } from "./consent";
 import { randomUUID } from "node:crypto";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import type { Draft } from "./retry";
@@ -47,7 +48,6 @@ export function Form({
   className = "",
   upload = false,
   danger = false,
-  consent = false,
 }: {
   v: View;
   op: string;
@@ -56,8 +56,8 @@ export function Form({
   className?: string;
   upload?: boolean;
   danger?: boolean;
-  consent?: boolean;
 }) {
+  const purpose = purposeFor(op);
   const search = new URLSearchParams();
   for (const k of ["parent", "edit", "filter", "q", "role", "status", "date", "page", "group"])
     if (v.query[k]) search.set(k, v.query[k]);
@@ -80,14 +80,21 @@ export function Form({
         </label>
       </div>
       {v.draft?.op === op ? refill(children, v.draft.fields) : children}
-      {consent && (
-        <p className="consent">
-          By submitting you agree to the{" "}
-          <a className="textlink" href="/privacy">
-            privacy notice
+      {purpose && (
+        <div className="consent">
+          <a className="textlink" href="/privacy" target="_blank" rel="noopener noreferrer">
+            Privacy notice and withdrawal options (opens in a new tab)
           </a>
-          .
-        </p>
+          <label>
+            <input
+              type="checkbox"
+              required
+              name="_consent"
+              value={noticeVersion(op, v.site.privacy.notice)}
+            />{" "}
+            I agree that E-Cell KNIT may {purpose}.
+          </label>
+        </div>
       )}
       {button && (
         <button className={danger ? "btn outline" : "btn"} type="submit">

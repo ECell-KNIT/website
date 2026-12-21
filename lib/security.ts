@@ -1,3 +1,4 @@
+import { logFailure } from "./log";
 import { rollPattern, sessionMonth, parseRoll } from "./identity";
 import { isIP } from "node:net";
 import { randomBytes } from "node:crypto";
@@ -11,7 +12,7 @@ export function address(
 ) {
   const real = headers["x-real-ip"];
   if (!trust && !warned && (real || headers["x-forwarded-for"] || headers["x-forwarded-proto"])) {
-    console.error("Forwarded headers received without TRUST_PROXY=1");
+    logFailure("unexpected_forwarding");
     warned = true;
   }
   return trust && typeof real === "string" && isIP(real) ? real : ip;

@@ -5,6 +5,7 @@ x-service: &service
   image: knit-council:local
   env_file: .env
   environment: &runtime-env
+    WORKER_HEARTBEAT: ""
     BACKUP_KEY_FILE: ""
     DATABASE_URL: postgres://ecell_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}@db:5432/knit
     POSTGRES_PASSWORD: ""
@@ -97,13 +98,28 @@ services:
 
   app:
     <<: *service
+    healthcheck: &runtime-health
+      test: ["CMD", "node", "--import", "tsx", "scripts/probe.ts", "app"]
+      interval: 20s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
 
   worker:
     <<: *service
+    environment:
+      <<: *runtime-env
+      WORKER_HEARTBEAT: /tmp/knit-worker.beat
+    healthcheck:
+      <<: *runtime-health
+      test: ["CMD", "node", "--import", "tsx", "scripts/probe.ts", "worker"]
     command: ["npm", "run", "worker"]
 
   maintenance:
     <<: *service
+    healthcheck:
+      <<: *runtime-health
+      test: ["CMD", "sh", "nightly.sh", "--health"]
     environment:
       <<: *runtime-env
       BACKUP_KEY_FILE: /run/secrets/backup_key
@@ -157,7 +173,8 @@ services:
       - tls:/data
       - caddy:/config
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
 secrets:
   backup_key:

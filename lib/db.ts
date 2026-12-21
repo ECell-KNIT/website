@@ -1,3 +1,4 @@
+import { logFailure } from "./log";
 import { validateRecord } from "./schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql, type SQL } from "drizzle-orm";
@@ -44,7 +45,7 @@ export const pool = new Pool({
   connectionTimeoutMillis: 4000,
   max: 12,
 });
-pool.on("error", () => console.error("Database connection lost"));
+pool.on("error", () => logFailure("db_connection_lost"));
 const db = drizzle(pool);
 const context = new AsyncLocalStorage<Pick<typeof db, "execute">>();
 

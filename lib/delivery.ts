@@ -1,3 +1,4 @@
+import { logFailure } from "./log";
 import nodemailer from "nodemailer";
 import QRCode from "qrcode";
 import { sql, rows, one } from "./db";
@@ -53,7 +54,10 @@ export async function work(send = deliver) {
     available=now()+interval '3 minutes'
  where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by available,id for update skip locked limit 1) returning *`);
   if (!j) return false;
-  if (j.state === "Failed") return true;
+  if (j.state === "Failed") {
+    logFailure("delivery_exhausted");
+    return true;
+  }
   try {
     const l: Letter = JSON.parse(open(j.payload));
     const cancelled =
@@ -76,6 +80,7 @@ export async function work(send = deliver) {
     );
   } catch {
     const failed = j.attempts >= 6;
+    if (failed) logFailure("delivery_exhausted");
     await rows(
       sql`update jobs set state=${failed ? "Failed" : "Queued"},failure='Delivery failed. Check mail settings.',available=now()+${15 * 2 ** j.attempts}*interval '1 second' where id=${j.id}`,
     );

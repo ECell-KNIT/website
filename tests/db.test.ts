@@ -1072,3 +1072,89 @@ it("serializes simultaneous requests for one mentor slot", async () => {
   expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
   expect(await list("requests")).toHaveLength(1);
 });
+
+it("paginates filtered records without leaking tracking codes or truncating exports", async () => {
+  const { adminPage, exportRows } = await import("../lib/admin-page");
+  await rows(
+    sql`insert into records(kind,d,created) select 'ideas',jsonb_build_object('title','Entry '||n,'concept','100%_Ready','email','','tracking','private-'||n,'status','Received'),'2026-01-01 19:00:00+00'::timestamptz from generate_series(1,123) n`,
+  );
+  const filter = { q: "%_ready", date: "2026-01-02", status: "Received" };
+  const first = await adminPage("ideas", filter, false);
+  expect(first.total).toBe(123);
+  expect(first.items).toHaveLength(60);
+  expect(first.statuses).toEqual(["Received"]);
+  const last = await adminPage("ideas", { ...filter, page: "999" }, false);
+  expect(last.page).toBe(3);
+  expect(last.items).toHaveLength(3);
+  expect(first.items[0].d.title).toBe("Entry 123");
+  expect((await adminPage("ideas", { q: "private-" }, false)).total).toBe(0);
+  expect(await exportRows("ideas", filter, [])).toHaveLength(123);
+  expect(await exportRows("ideas", filter, [last.items[0].id])).toHaveLength(1);
+});
+it("keeps event and round statuses aligned with the editor", async () => {
+  const { adminPage } = await import("../lib/admin-page");
+  const { state } = await import("../lib/catalog");
+  for (const item of [await event(), await round()]) {
+    const result = await adminPage(item.kind, { status: state(item) }, false);
+    expect(result.statuses).toEqual([state(item)]);
+    expect(result.items[0].id).toBe(item.id);
+  }
+});
+it("queues encrypted newsletter batches once and excludes unconfirmed recipients", async () => {
+  await rows(
+    sql`insert into subscribers(email,secret,confirmed) select n||'@example.org','secret-'||n,n<=205 from generate_series(1,206) n`,
+  );
+  const post = await add("posts", {
+    title: "X",
+    slug: "x",
+    body: "Story",
+    tags: "News",
+    author: "Author",
+    starts: ago(),
+    published: "yes",
+  });
+  const a = await admin();
+  const send = () =>
+    atomic(() => manage(a, ["admin", "send", "posts", post.id, "1"], {}, new FormData()));
+  await send();
+  await expect(send()).rejects.toThrow();
+  const jobs = await rows<{ payload: string }>(
+    sql`select payload from jobs where category='Newsletter'`,
+  );
+  expect(jobs).toHaveLength(205);
+  const to = new Set(jobs.map((j) => (JSON.parse(open(j.payload)) as Letter).to));
+  expect(to.size).toBe(205);
+  expect(to.has("206@example.org")).toBe(false);
+});
+it("rolls back earlier batches if a later recipient fails", async () => {
+  const { queueBroadcast } = await import("../lib/mail");
+  await rows(
+    sql`insert into subscribers(email,secret,confirmed) select n||'@example.org','key',true from generate_series(1,102) n`,
+  );
+  let n = 0;
+  await expect(
+    atomic(() =>
+      queueBroadcast("hello", () => {
+        if (++n === 101) throw Error("stop");
+        return "url";
+      }),
+    ),
+  ).rejects.toThrow("stop");
+  expect(await rows(sql`select id from jobs`)).toHaveLength(0);
+});
+it("rejects altered migration history and normalizes Windows line endings", async () => {
+  const { digestSql } = await import("../lib/migrations");
+  const { migrationsCurrent } = await import("../lib/db");
+  expect(digestSql("line\r\n")).toBe(digestSql("line\n"));
+  expect(digestSql("line\n")).not.toBe(digestSql("changed\n"));
+  await migrate();
+  expect(await migrationsCurrent()).toBe(true);
+  await expect(
+    atomic(async () => {
+      await rows(sql`update migrations set checksum='invalid' where name='001.sql'`);
+      await migrationsCurrent();
+      throw Error("unexpected acceptance");
+    }),
+  ).rejects.toThrow(/history mismatch/);
+  expect(await migrationsCurrent()).toBe(true);
+});

@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { sql, type SQL } from "drizzle-orm";
 import { Pool } from "pg";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { readFile, readdir } from "node:fs/promises";
+import { migrationFiles, verifyHistory, type Applied } from "./migrations";
 export { sql };
 export type Data = Record<string, string>;
 export type Item = {
@@ -99,15 +99,41 @@ export async function update(item: Item, data: Data, parent = item.parent) {
   ))!;
 }
 
+export function inTransaction<T>(fn: () => Promise<T>) {
+  return context.getStore() ? fn() : atomic(fn);
+}
+
+async function history() {
+  return rows<Applied>(sql`select name,checksum from migrations order by name`);
+}
+
+export async function migrationsCurrent() {
+  const files = await migrationFiles();
+  const applied = await history();
+  verifyHistory(files, applied);
+  return files.length === applied.length;
+}
+
 // Only one process may apply the ordered SQL files at a time.
 export async function migrate() {
   await atomic(async () => {
     await lock("migrations");
-    await rows(sql`create table if not exists migrations(name text primary key)`);
-    for (const name of (await readdir("migrations")).filter((name) => name.endsWith(".sql")).sort()) {
-      if (await one(sql`select name from migrations where name=${name}`)) continue;
-      await rows(sql.raw(await readFile("migrations/" + name, "utf8")));
-      await rows(sql`insert into migrations values(${name})`);
+    const files = await migrationFiles();
+    await rows(sql`create table if not exists migrations(name text primary key,checksum text not null)`);
+    const legacy = !(await one(
+      sql`select 1 from information_schema.columns where table_schema=current_schema() and table_name='migrations' and column_name='checksum'`,
+    ));
+    if (legacy) await rows(sql`alter table migrations add column checksum text`);
+    const applied = await history();
+    verifyHistory(files, applied, legacy);
+    if (legacy) {
+      for (const f of files.slice(0, applied.length))
+        await rows(sql`update migrations set checksum=${f.checksum} where name=${f.name}`);
+      await rows(sql`alter table migrations alter column checksum set not null`);
+    }
+    for (const f of files.slice(applied.length)) {
+      await rows(sql.raw(f.source));
+      await rows(sql`insert into migrations(name,checksum) values(${f.name},${f.checksum})`);
     }
   });
 }

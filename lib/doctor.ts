@@ -1,6 +1,6 @@
 import { readdir, statfs, lstat } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
-import { one, rows, sql } from "./db";
+import { one, migrationsCurrent, sql } from "./db";
 import { defaultPattern, parseRoll, rollPattern } from "./identity";
 import { config } from "./security";
 import { limit } from "./core";
@@ -81,17 +81,7 @@ export async function doctor() {
     );
   });
   await probe("Database", async () => !!(await one(sql`select 1`)));
-  await probe("Migrations", async () => {
-    const expected = (await readdir("migrations")).filter((file) => file.endsWith(".sql"));
-    const applied = new Set(
-      (await rows<{ name: string }>(sql`select name from migrations`)).map((row) => row.name),
-    );
-    return (
-      expected.length > 0 &&
-      applied.size === expected.length &&
-      expected.every((file) => applied.has(file))
-    );
-  });
+  await probe("Migrations", migrationsCurrent);
   await probe("SMTP", async () => !!process.env.SMTP_HOST && (await verifySmtp()));
   await probe("Disk space (minimum 100 MiB)", async () => {
     const free = Math.floor(

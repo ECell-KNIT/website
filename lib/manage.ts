@@ -4,7 +4,9 @@ import { z } from "zod";
 import { can, type Outcome } from "./auth";
 import { check, local, sections, id, text, ist, sign, origin } from "./core";
 import { sql, rows, one, get, update, add, list, lock, type Item, type Admin, type Data } from "./db";
-import { mail } from "./mail";
+import { exportRows } from "./admin-page";
+import { inTransaction } from "./db";
+import { mail, queueBroadcast } from "./mail";
 import { photo, file, pdf } from "./media";
 import {
   registrationOpen,
@@ -79,29 +81,6 @@ export function csv(items: Item[], currentYears = new Map<string, string>()) {
   });
 }
 
-// Share the same permission-scoped selection for tables and exports.
-export async function filtered(kind: string, filters: Data, source?: Item[]) {
-  const search = text(100, 0)
-    .parse(filters.q || "")
-    .toLowerCase();
-  const results =
-    source ?? (await list(kind, filters.parent ? sql`parent=${id.parse(filters.parent)}` : sql`true`));
-  return results.filter(
-    (record) =>
-      (!filters.parent || record.parent === filters.parent) &&
-      (!filters.status || state(record) === filters.status) &&
-      (!search ||
-        Object.entries(record.d).some(
-          ([key, value]) =>
-            !["ticket", "tracking", "photo", "thumb", "pdf"].includes(key) &&
-            value.toLowerCase().includes(search),
-        )) &&
-      (!filters.group || record.d.group === filters.group) &&
-      (!filters.role || record.d.role === filters.role) &&
-      (!filters.date || local(record.created).startsWith(filters.date)),
-  );
-}
-
 // A gallery requires both publication flags and an event that has ended.
 export const galleryBadge = (event: Item, photoEntry: Item) =>
   event.d.published !== "yes"
@@ -167,8 +146,7 @@ export async function manage(
     allowed("export");
     check(["applications", "attendance", "ideas"].includes(kind));
     const selected = z.array(id).parse(form.getAll("selected"));
-    let items = await filtered(kind, fields);
-    if (selected.length) items = items.filter((row) => selected.includes(row.id));
+    const items = await exportRows(kind, fields, selected);
     if (kind === "ideas")
       return new Response(
         [
@@ -316,31 +294,10 @@ export async function manage(
       "Check publication, SMTP and prior sends.",
       400,
     );
-    for (const subscriber of await rows<{ email: string; id: string; secret: string }>(
-      sql`select * from subscribers where confirmed`,
-    )) {
-      await mail(
-        subscriber.email,
-        "Founder stories",
-        item.d.title +
-          "\n" +
-          origin() +
-          "/blog/" +
-          item.d.slug +
-          "\n\nUnsubscribe: " +
-          unsubscribe(subscriber),
-        {
-          subscriber: subscriber.id,
-          unsubscribe:
-            origin() +
-            "/unsubscribe?id=" +
-            subscriber.id +
-            "&proof=" +
-            sign("unsubscribe:" + subscriber.secret),
-        },
-      );
-    }
-    await update(item, { ...item.d, sent: local() });
+    await inTransaction(async () => {
+      await queueBroadcast(item.d.title + "\n" + origin() + "/blog/" + item.d.slug, unsubscribe);
+      await update(item, { ...item.d, sent: local() });
+    });
     return { to };
   }
   if (action === "transition") {

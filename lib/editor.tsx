@@ -4,7 +4,6 @@ import { one, type Student } from "./db";
 import { notFound } from "next/navigation";
 import { can } from "./auth";
 import {
-  ordered,
   inbox,
   isSetting,
   photos,
@@ -19,7 +18,8 @@ import {
 } from "./catalog";
 import { get, sql, list, rows, type Item } from "./db";
 import { Field, Form, type View, empty, image } from "./ui";
-import { filtered, galleryBadge } from "./manage";
+import { adminPage } from "./admin-page";
+import { galleryBadge } from "./manage";
 import { id, ist, local, sections } from "./core";
 function Buttons() {
   return (
@@ -402,10 +402,11 @@ export async function workspace(v: View, k: string, key?: string) {
     if (!item) notFound();
     return editor(v, k, item);
   }
-  const all = await list(k);
-  const items = await filtered(k, q, all);
-  if (!ordered.includes(k)) items.reverse();
-  const statuses = [...new Set(all.map((i) => state(i)))];
+  const { items, total, order, statuses, roles, unissued, page, pageSize } = await adminPage(
+    k,
+    q,
+    can(a, k, "edit"),
+  );
   const parentKind = (
     {
       applications: "rounds",
@@ -420,9 +421,6 @@ export async function workspace(v: View, k: string, key?: string) {
       )
     : [];
   const exp = can(a, k, "export") && ["applications", "attendance", "ideas"].includes(k);
-  const order =
-    ordered.includes(k) && can(a, k, "edit") && items.length > 1 && items.length === all.length;
-  const unissued = items.find((i) => i.d.status === "Attended" && !i.d.certificate);
   const event = parents.find((p) => p.id === q.parent);
   const counts =
     k === "rounds" && can(a, "applications")
@@ -430,15 +428,10 @@ export async function workspace(v: View, k: string, key?: string) {
           sql`select parent,count(*)::int total from records where kind='applications' group by parent`,
         )
       : [];
-  const pageSize = order ? items.length : 60;
-  const page = Math.min(
-    Math.max(1, Number.parseInt(q.page, 10) || 1),
-    Math.max(1, Math.ceil(items.length / pageSize)),
-  );
   const pageUrl = (n: number) => base + "?" + new URLSearchParams({ ...q, page: String(n) });
   const table = (
     <div data-sort={order ? "" : undefined}>
-      {items.slice((page - 1) * pageSize, page * pageSize).map((i) => (
+      {items.map((i) => (
         <article className="entry" key={i.id} data-row="" draggable={order}>
           {order && (
             <>
@@ -497,13 +490,7 @@ export async function workspace(v: View, k: string, key?: string) {
             />
           )}
           {k === "applications" && (
-            <Field
-              name="role"
-              label="Post"
-              options={[...new Set(all.map((i) => i.d.role))]}
-              value={q.role}
-              required={false}
-            />
+            <Field name="role" label="Post" options={roles} value={q.role} required={false} />
           )}
           {inbox.includes(k) && (
             <Field name="date" label="Submitted on (IST)" type="date" required={false} value={q.date} />
@@ -532,12 +519,12 @@ export async function workspace(v: View, k: string, key?: string) {
         ) : (
           <p>Filter by event to check in students or release certificates.</p>
         ))}
-      <p>{items.length} entries</p>
-      {items.length > pageSize && (
+      <p>{total} entries</p>
+      {total > pageSize && (
         <div className="inline">
           {page > 1 && <a href={pageUrl(page - 1)}>Previous</a>}Page {page} of{" "}
-          {Math.ceil(items.length / pageSize)}
-          {page * pageSize < items.length && <a href={pageUrl(page + 1)}>Next</a>}
+          {Math.ceil(total / pageSize)}
+          {page * pageSize < total && <a href={pageUrl(page + 1)}>Next</a>}
         </div>
       )}
       {!items.length ? (

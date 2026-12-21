@@ -89,7 +89,8 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t knit-ci .
-              - name: Test Docker Compose database permissions
+
+      - name: Test Docker Compose database permissions
         run: |
           set -euo pipefail
 
@@ -101,8 +102,9 @@ jobs:
           export DOMAIN=localhost
 
           cp .env.example .env
-                    sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET_KEY|" .env
+          sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET_KEY|" .env
           sed -i "s|^ORIGIN=.*|ORIGIN=$ORIGIN|" .env
+
           trap 'docker compose down -v --remove-orphans' EXIT
 
           docker tag knit-ci knit-council:local

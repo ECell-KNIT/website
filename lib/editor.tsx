@@ -520,7 +520,7 @@ export async function workspace(v: View, k: string, key?: string) {
             <a className="btn" href={base + "/scan?parent=" + event.id}>
               Check in students
             </a>
-            {event.d.ends <= local() && unissued && (
+            {a.role === "director" && event.d.ends <= local() && unissued && (
               <Form
                 v={v}
                 op={"admin:release:attendance:" + unissued.id + ":" + unissued.revision}

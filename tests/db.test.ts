@@ -562,7 +562,11 @@ it("enforces both check-in boundaries and permits an audited undo only before re
       ),
     ).toHaveLength(1);
     clock.mockReturnValue(end + 7199999);
-    await scan();
+    const volunteer = { ...a, role: "gate", grants: {} };
+    await run("scan", e.id, "", volunteer);
+    await expect(run("release", reg.id, "4", volunteer)).rejects.toThrow(
+      "Only directors can release certificates.",
+    );
     await run("release", reg.id, "4");
     await expect(run("undo", reg.id, "5")).rejects.toThrow(/certificate/);
     expect((await get("attendance", reg.id))!.d.certificate).toBeTruthy();

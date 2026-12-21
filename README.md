@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./public/knit.jpg" width="130" alt="E-Cell KNIT Logo">
+<img src="./public/knit.webp" width="130" alt="E-Cell KNIT Logo">
 
 # E-Cell KNIT
 

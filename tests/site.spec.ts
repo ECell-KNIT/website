@@ -278,7 +278,7 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
   await page.fill("[name=post]", "Lead");
   await page.selectOption("[name=branch]", "CSE");
   await page.selectOption("[name=year]", "2");
-  await page.setInputFiles("[name=asset]", "public/knit.jpg");
+  await page.setInputFiles("[name=asset]", "public/knit.webp");
   await expect(page.getByAltText("Photo preview")).toBeVisible();
   await page.locator(".editor button[type=submit]").click();
   await expect(page.locator("main")).toContainText("Member");

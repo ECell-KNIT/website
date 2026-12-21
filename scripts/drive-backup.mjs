@@ -27,7 +27,7 @@ async function transfer(args) {
   return hash;
 }
 
-const remoteDir = "knitdrive:ECell-KNIT/backups/";
+const remoteDir = "knitdrive-official:ECell-KNIT-Backups/backups/";
 const run = promisify(execFile);
 
 function expired(names, current, keep) {

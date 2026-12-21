@@ -90,7 +90,7 @@ jobs:
       - name: Build Docker image
         run: docker build -t knit-ci .
 
-      - name: Test Docker Compose database permissions
+      - name: Test Compose permissions, service health and nightly recovery
         run: |
           set -euo pipefail
 
@@ -143,6 +143,24 @@ jobs:
             END
             \$\$;"
 
-          docker compose exec -T maintenance npm run cli -- backup
+          for service in app worker maintenance; do
+            id=$(docker compose ps -q "$service")
+            test -n "$id"
+            for attempt in {1..30}; do
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$id")
+              if [ "$status" = healthy ]; then break; fi
+              sleep 2
+            done
+            test "$status" = healthy
+          done
+
+          # Confirm a missing key fails closed and a successful retry restores health.
+          if docker compose exec -T -e BACKUP_KEY_FILE=/missing.key maintenance sh nightly.sh --once; then
+            exit 1
+          fi
+          if docker compose exec -T maintenance sh nightly.sh --health; then exit 1; fi
+          docker compose exec -T maintenance sh nightly.sh --once
+          docker compose exec -T maintenance sh nightly.sh --health
+          docker compose exec -T maintenance sh -ec 'test -s "$(find /backups -name "*.knit" -print -quit)"'
 
           docker compose ps

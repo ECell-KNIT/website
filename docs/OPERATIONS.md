@@ -149,6 +149,10 @@ Existing backups retain the original database, including personal records and en
 
 ## Backup, retention and recovery
 
+Compose checks the app, worker and maintenance every 20 seconds. Run `docker compose ps` and `docker compose logs --tail 60 app worker maintenance`. The app probe calls the local database-backed /healthz endpoint using the canonical Host. The worker refreshes a heartbeat after a successful polling cycle and database query. It expires after 90 seconds. This checks loop progress even with SMTP disabled. Check delivery history separately for SMTP failures.
+
+The maintenance volume stores the latest status in /backups/.nightly-state. A new install has up to 30 hours for its first run. A failed job, a run lasting an hour or a success older than 30 hours fails the probe. Check the nightly_failed log stage before retrying. A backup failure skips cleanup. Once the cause is fixed and no job is running, use `docker compose exec maintenance sh nightly.sh --once` to run the real backup and retention cleanup, then `docker compose exec maintenance sh nightly.sh --health` to check recovery. Never retry while a run is still active. A healthy container does not confirm an off-site copy. Docker health status alone does not send notifications or restart unhealthy containers. Monitor status from outside the host for unattended deployments.
+
 Compose runs the maintenance container at 02:00 IST daily. It backs up first and then purges expired submissions, expired challenges and session data, old mail history, stale unconfirmed subscriptions and orphan media. Backups include personal data, mail and authenticator material. Access to the archive plus the key grants substantial access to private information. Encrypt off-site copies, restrict permissions, keep the matching release and archive the secrets separately.
 
 ```sh

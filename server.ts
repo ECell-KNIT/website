@@ -1,3 +1,4 @@
+import {logFailure} from "./lib/log";
 import { readdirSync } from "node:fs";
 import next from "next";
 import { createServer } from "node:http";
@@ -18,7 +19,7 @@ await app.prepare();
 
 const guard = await pool.connect();
 await guard.query("select pg_advisory_lock_shared(948111)");
-guard.on("error", () => process.exit(1));
+guard.on("error", () => {logFailure("guard_lost");process.exit(1)});
 
 const base = new URL(origin());
 
@@ -102,6 +103,7 @@ createServer(async (req, res) => {
   try {
     await handle(req, res);
   } catch {
+    logFailure("request_failed");
     if (!res.headersSent) res.writeHead(500);
     res.end("Something went wrong.");
   }

@@ -1,3 +1,4 @@
+import { logFailure } from "../../lib/log";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { check, checkForm, limit, origin, plain, Problem, sign, text } from "../../lib/core";
@@ -151,7 +152,7 @@ export async function POST(request: Request) {
         retry(),
       );
     if (code === "23503") return plain(409, "Another entry still depends on this record.", retry());
-    console.error("Request could not be completed");
+    logFailure("submit_failed");
     return plain(500);
   }
 }

@@ -561,13 +561,13 @@ it("enforces both check-in boundaries and permits an audited undo only before re
         sql`select * from activity where staff=${a.id} and section='attendance' and action='undo'`,
       ),
     ).toHaveLength(1);
-clock.mockReturnValue(end + 7199999);
-const volunteer = { ...a, role: "gate", grants: {} };
-await run("scan", e.id, "", volunteer);
-await expect(run("release", reg.id, "4", volunteer)).rejects.toThrow(
-  "Only directors can release certificates.",
-);
-await run("release", reg.id, "4");
+    clock.mockReturnValue(end + 7199999);
+    const volunteer = { ...a, role: "gate", grants: {} };
+    await run("scan", e.id, "", volunteer);
+    await expect(run("release", reg.id, "4", volunteer)).rejects.toThrow(
+      "Only directors can release certificates.",
+    );
+    await run("release", reg.id, "4");
     await expect(run("undo", reg.id, "5")).rejects.toThrow(/certificate/);
     expect((await get("attendance", reg.id))!.d.certificate).toBeTruthy();
   } finally {

@@ -120,7 +120,7 @@ Open [the site](http://127.0.0.1:3000) or [the panel](http://127.0.0.1:3000/admi
 
 | Variable | Meaning and default |
 |---|---|
-| SECRET_KEY | Required persistent key of at least 40 characters. Protect it with the backups. Signs forms, tickets, tracking and archive integrity and derives the encryption key for TOTP and pending mail. |
+| SECRET_KEY | Required persistent key of at least 40 characters. Store a recovery copy separately from backup archives. Signs forms, tickets, tracking and archive integrity and derives the encryption key for TOTP and pending mail. |
 | DATABASE_URL | Required PostgreSQL URL outside Compose. Backup tools use its user, password, host, port and database. Designed for the supplied local Postgres service. |
 | POSTGRES_PASSWORD | Compose initialisation credential. Changing this file alone does not change an existing database role password. |
 | POSTGRES_MIGRATOR_PASSWORD | Dedicated migration and administrative CLI credential. Use a unique URL-safe password. |
@@ -128,6 +128,7 @@ Open [the site](http://127.0.0.1:3000) or [the panel](http://127.0.0.1:3000/admi
 | DOMAIN, ORIGIN | Caddy hostname and exact browser origin. ORIGIN is also the source of canonical URLs, mail links and certificate links. |
 | LOCAL_HTTP | 1 permits HTTP on loopback names only. HTTPS enables Secure cookies and host-only HSTS for one year. |
 | BIND, PORT, TRUST_PROXY | Loopback, 3000 and disabled by default outside Compose. TRUST_PROXY=1 allows the protected reverse proxy to provide X-Real-IP. |
+| BACKUP_KEY_FILE | Absolute path to a private 32-byte binary AES-256-GCM encryption key. Required for encrypted backups. |
 | DATA_DIR, BACKUP_DIR | Defaults ./private and ./backups. Compose uses /data and /backups. Keep both outside public and outside version control. |
 | ROLL_NUMBER_PATTERN, ROLL_EXAMPLE | Full-match pattern `[0-9]{2}[1-7][0-9]{2}\|[0-9]{2}8[1-6][0-9]{2}`, example 25204. Maximum 32 characters. Use a bounded expression and test an actual roll before opening applications. |
 | ALLOWED_DOMAINS | Default knit.ac.in. Only an explicitly empty value enables non-KNIT manual profiles. Both request and redemption enforce this rule. |

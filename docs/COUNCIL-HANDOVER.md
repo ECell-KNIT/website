@@ -14,7 +14,7 @@ docker compose exec maintenance ls -lh /backups
 docker compose exec maintenance npm run cli -- backup --keep 14
 ```
 
-- [ ] Confirm an encrypted copy is stored off the server. The archive has a tamper check but contains readable personal information. Keep the matching release and the existing SECRET_KEY separately in institute-controlled secure storage. Confirm two authorised custodians can retrieve them. Never paste these into chat, a repository or meeting notes. Changing the key breaks recovery, authenticator secrets and signed links.
+- [ ] Confirm an encrypted copy is stored off the server. New archives use AES-256-GCM encryption. Legacy archives may contain readable personal information. Keep the matching release, backup encryption key and existing SECRET_KEY separately in institute-controlled secure storage. Confirm two authorised custodians can retrieve them. Never paste these into chat, a repository or meeting notes. Changing the key breaks recovery, authenticator secrets and signed links.
 
 ## 2. Give incoming operators their own access
 

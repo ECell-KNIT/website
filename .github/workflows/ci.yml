@@ -105,7 +105,9 @@ jobs:
           sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET_KEY|" .env
           sed -i "s|^ORIGIN=.*|ORIGIN=$ORIGIN|" .env
 
-          trap 'docker compose down -v --remove-orphans' EXIT
+          export BACKUP_KEY_FILE="$RUNNER_TEMP/knit-ci-backup.key"
+          trap 'docker compose down -v --remove-orphans; rm -f "$BACKUP_KEY_FILE"' EXIT
+          openssl rand 32 | sudo install -o 1000 -m 0400 /dev/stdin "$BACKUP_KEY_FILE"
 
           docker tag knit-ci knit-council:local
           docker compose config --quiet

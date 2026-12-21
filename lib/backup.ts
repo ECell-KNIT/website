@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createConnection } from "node:net";
-import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { createEncryptor, createDecryptor, headerSize, tagSize } from "./backup-crypto";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, lstat, realpath, rm, rename, open } from "node:fs/promises";
 import { join, resolve, sep, dirname } from "node:path";
 import { createHmac } from "node:crypto";
@@ -30,10 +32,7 @@ async function integrity(path: string) {
   const { stdout } = await pg("pg_restore", ["--list", path]);
   for (const t of ["migrations", "admins", "records", "sessions", "jobs", "students"])
     check(stdout.includes(" TABLE public " + t + " "), "Incomplete database archive.");
-  await pg("pg_restore", [
-  `--file=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
-  path,
-]);
+  await pg("pg_restore", [`--file=${process.platform === "win32" ? "NUL" : "/dev/null"}`, path]);
 }
 async function safeRoot() {
   await mkdir(root(), { recursive: true, mode: 0o700 });
@@ -46,6 +45,7 @@ export async function backup(directory: string, keep?: number, prefix = "ecell-"
   const dir = await realpath(directory),
     data = await realpath(dirname(root()));
   check(dir !== data && !dir.startsWith(data + sep), "Store backups outside DATA_DIR.");
+  const { cipher, header: envelope } = await createEncryptor();
   const stage = await mkdtemp(join(dir, ".snapshot-"));
   const target = join(dir, prefix + stamp() + ".knit");
   try {
@@ -58,9 +58,10 @@ export async function backup(directory: string, keep?: number, prefix = "ecell-"
       const mac = createHmac("sha256", sign("archive-v1"));
       async function append(bytes: Buffer) {
         mac.update(bytes);
-        await out.writeFile(bytes);
+        await out.writeFile(cipher.update(bytes));
       }
       try {
+        await out.writeFile(envelope);
         for (const name of ["db.dump", ...(await readdir(root())).sort()]) {
           const path = name === "db.dump" ? dump : join(root(), name);
           const stat = await lstat(path);
@@ -71,7 +72,9 @@ export async function backup(directory: string, keep?: number, prefix = "ecell-"
           await append(header);
           for await (const bytes of createReadStream(path)) await append(bytes);
         }
-        await out.writeFile(mac.digest());
+        await out.writeFile(cipher.update(mac.digest()));
+        await out.writeFile(cipher.final());
+        await out.writeFile(cipher.getAuthTag());
         await out.sync();
       } finally {
         await out.close();
@@ -92,6 +95,43 @@ export async function backup(directory: string, keep?: number, prefix = "ecell-"
   }
 }
 export async function unpack(path: string, stage: string) {
+  const stat = await lstat(path);
+  check(stat.isFile() && stat.size > 96, "Invalid archive.");
+
+  const input = await open(path, "r");
+  const header = Buffer.alloc(headerSize);
+  const tag = Buffer.alloc(tagSize);
+  const end = stat.size - tagSize;
+
+  try {
+    check((await input.read(header, 0, headerSize, 0)).bytesRead === headerSize);
+    check((await input.read(tag, 0, tagSize, end)).bytesRead === tagSize);
+  } finally {
+    await input.close();
+  }
+
+  if (header.subarray(0, 8).equals(Buffer.from("db.dump\0"))) {
+    return unpackPayload(path, stage);
+  }
+
+  const decipher = await createDecryptor(header, tag);
+  const temp = await mkdtemp(join(stage, ".decrypt-"));
+  const payload = join(temp, "payload");
+
+  try {
+    await pipeline(
+      createReadStream(path, { start: headerSize, end: end - 1 }),
+      decipher,
+      createWriteStream(payload, { flags: "wx", mode: 0o600 }),
+    );
+
+    await unpackPayload(payload, stage);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+async function unpackPayload(path: string, stage: string) {
   const stat = await lstat(path);
   check(stat.isFile() && stat.size > 96, "Invalid archive.");
   const input = await open(path, "r");

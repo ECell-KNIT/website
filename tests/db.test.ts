@@ -74,6 +74,11 @@ beforeAll(async () => {
     throw Error("Requires disposable _test database");
   dir = await mkdtemp(join(tmpdir(), "knit-test-"));
   process.env.DATA_DIR = join(dir, "private");
+  process.env.BACKUP_KEY_FILE = join(dir, "backup.key");
+  await writeFile(process.env.BACKUP_KEY_FILE, randomBytes(32), {
+    flag: "wx",
+    mode: 0o600,
+  });
   process.env.SMTP_HOST = "example.invalid";
   await migrate();
 });
@@ -385,6 +390,7 @@ it("round trips a live dump plus media, checks retention, confirmation, traversa
   server.close();
   const b = await readFile(path),
     bad = join(dir, "bad.knit");
+  expect(b.subarray(0, 8).toString()).toBe("KNITENC1");
   b[b.length - 1] ^= 1;
   await writeFile(bad, b);
   await expect(restore(bad, "RESTORE", dest)).rejects.toThrow();

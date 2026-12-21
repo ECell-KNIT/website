@@ -161,11 +161,24 @@ docker compose exec maintenance ls -lh /backups
 
 Outside Docker use `npm run cli -- backup --to /var/backups/knit --keep 14`. Omit --keep for unlimited retention on that invocation. Retention applies to matching timestamped ecell archives only. A purge deletes strictly older applications and ideas and protects currently open rounds. Remove --dry-run only after checking the counts. Orphan cleanup handles recognised UUID media files. Backfill regenerates missing previews from surviving files. Unreferenced old copies are removed on a later cleanup.
 
-Each .knit snapshot contains a pg_dump custom-format database dump followed by private image and PDF files, length-delimited with a fixed filename allowlist and an HMAC-SHA256 trailer. It is authenticated, **not encrypted**. File operations share an advisory lock. The database dump uses its own consistent snapshot. Choose an archive directory outside DATA_DIR with sufficient free space for staging and retention. Copy a verified archive off the VPS with `docker compose cp maintenance:/backups/ARCHIVE.knit ./ARCHIVE.knit`, replacing ARCHIVE with the actual base name. Apply a separate retention policy to off-site copies.
+Each .knit snapshot contains a pg_dump custom-format database dump followed by private image and PDF files, length-delimited with a fixed filename allowlist and an HMAC-SHA256 trailer. New snapshots use AES-256-GCM authenticated encryption with a fresh random nonce. Legacy unencrypted archives remain readable. File operations share an advisory lock. The database dump uses its own consistent snapshot. Choose an archive directory outside DATA_DIR with sufficient free space for staging and retention. Copy a verified archive off the VPS with `docker compose cp maintenance:/backups/ARCHIVE.knit ./ARCHIVE.knit`, replacing ARCHIVE with the actual base name. Apply a separate retention policy to off-site copies.
+
+### Backup encryption and key management
+
+- Generate a cryptographically random 32-byte binary encryption key.
+- Set BACKUP_KEY_FILE to its absolute path on the host.
+- Store the key outside the repository and backup directory.
+- Restrict access to authorised operators and backup processes.
+- Ensure the container's Node user can read the mounted key.
+- Preserve a separate secure recovery copy of the encryption key and SECRET_KEY.
+- Never commit encryption keys or upload them alongside backup archives.
+- Preserve previous keys until all dependent archives expire.
+- Protect temporary plaintext files during backup and recovery.
+- Verify recovery regularly in an isolated environment.
 
 ### Restore drill
 
-Rehearse in an isolated deployment first. Use the matching SECRET_KEY, PostgreSQL major version and application release. Initialise the database with migrations before restoring to a new host. Keep SMTP off and exclude public traffic until verification. Place the trusted file in the archive volume. While maintenance is running you can use `docker compose cp ./ARCHIVE.knit maintenance:/backups/ARCHIVE.knit` and ensure the Node user can read the file.
+Rehearse in an isolated deployment first. Use the matching SECRET_KEY, backup encryption key, PostgreSQL major version and application release. Initialise the database with migrations before restoring to a new host. Keep SMTP off and exclude public traffic until verification. Place the trusted file in the archive volume. While maintenance is running you can use `docker compose cp ./ARCHIVE.knit maintenance:/backups/ARCHIVE.knit` and ensure the Node user can read the file.
 
 ```sh
 docker compose stop proxy app worker maintenance

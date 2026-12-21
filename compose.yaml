@@ -4,7 +4,8 @@ x-service: &service
   build: .
   image: knit-council:local
   env_file: .env
-  environment:
+  environment: &runtime-env
+    BACKUP_KEY_FILE: ""
     DATABASE_URL: postgres://ecell_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}@db:5432/knit
     POSTGRES_PASSWORD: ""
     POSTGRES_MIGRATOR_PASSWORD: ""
@@ -103,6 +104,11 @@ services:
 
   maintenance:
     <<: *service
+    environment:
+      <<: *runtime-env
+      BACKUP_KEY_FILE: /run/secrets/backup_key
+    secrets:
+      - backup_key
     volumes:
       - media:/data
       - archives:/backups
@@ -111,6 +117,8 @@ services:
     build: .
     image: knit-council:local
     profiles: ["admin"]
+    secrets:
+      - backup_key
     restart: "no"
     init: true
     stdin_open: true
@@ -122,6 +130,7 @@ services:
       LOCAL_HTTP: "0"
       DATA_DIR: /data
       BACKUP_DIR: /backups
+      BACKUP_KEY_FILE: /run/secrets/backup_key
       ROLL_NUMBER_PATTERN: ${ROLL_NUMBER_PATTERN}
       ROLL_EXAMPLE: ${ROLL_EXAMPLE:-25204}
       ACADEMIC_YEAR_START_MONTH: ${ACADEMIC_YEAR_START_MONTH:-8}
@@ -149,6 +158,10 @@ services:
       - caddy:/config
     depends_on:
       - app
+
+secrets:
+  backup_key:
+    file: "${BACKUP_KEY_FILE:?set BACKUP_KEY_FILE}"
 
 volumes:
   database:

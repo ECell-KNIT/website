@@ -218,9 +218,16 @@ export async function login(
 // Count even rejected submissions outside the write transaction. Only a live session
 // can partition a campus IP budget. The mutation still rechecks identity under lock.
 export async function submissionAllowed(action: string, ip: string, sid: string, max: number) {
-  const personal = ["squad", "pitch", "apply", "register", "request", "connect", "report"].includes(
-    action,
-  );
+  const personal = [
+    "privacy",
+    "squad",
+    "pitch",
+    "apply",
+    "register",
+    "request",
+    "connect",
+    "report",
+  ].includes(action);
   const student = personal && sid ? (await who(sid)).student : undefined;
   return attempt("attempt:" + action + ":" + ip + (student ? ":" + student.id : ""), max);
 }

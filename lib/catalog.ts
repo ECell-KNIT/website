@@ -28,7 +28,7 @@ We send account codes and activity updates by email. Our mail provider processes
 
 We aim to delete applications and ideas after 180 days. Applications in an open round are kept until it closes. Account and attendance information is kept for ongoing access and certificate verification. Restricted backups and authorised exports may retain copies until their scheduled removal.
 
-To request access, correction or deletion, or to withdraw consent, contact the council or speak to the professor in charge at KNIT Sultanpur. Include the submission date and email or roll number used. We may need to verify your identity before acting.`,
+We may need to verify your identity before acting on a privacy request.`,
   },
 };
 

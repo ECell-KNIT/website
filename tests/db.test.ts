@@ -1158,3 +1158,35 @@ it("rejects altered migration history and normalizes Windows line endings", asyn
   ).rejects.toThrow(/history mismatch/);
   expect(await migrationsCurrent()).toBe(true);
 });
+
+it("queues a privacy request for the signed-in account and reports unavailable routing", async () => {
+  const u = await student(1);
+  const request = () =>
+    atomic(() =>
+      studentAction(
+        ["privacy"],
+        { kind: "Withdraw consent", scope: "Mentoring", email: "fake@example.org" },
+        u,
+      ),
+    );
+  await expect(request()).rejects.toThrow(/unavailable/);
+  await add("contact", { email: "team@example.org" });
+  expect(await request()).toBe("/privacy?queued=1");
+  const job = await one<{ payload: string }>(
+    sql`select payload from jobs where category='Privacy request'`,
+  );
+  const letter = JSON.parse(open(job!.payload)) as Letter;
+  expect(letter.to).toBe("team@example.org");
+  expect(letter.body).toContain(u.email);
+  expect(letter.body).not.toContain("fake@example.org");
+});
+it("cleans up expired consent records and removes account-linked records on deletion", async () => {
+  const { sweep } = await import("../lib/maintenance");
+  const u = await student(1);
+  await rows(sql`insert into consent_events(student,purpose,notice_version,recorded_at) values
+ (null,'idea',repeat('0',64),now()-interval '400 days'),(${u.id},'profile',repeat('0',64),now())`);
+  await sweep();
+  expect(await rows(sql`select purpose from consent_events`)).toHaveLength(1);
+  await rows(sql`delete from students where id=${u.id}`);
+  expect(await rows(sql`select purpose from consent_events`)).toHaveLength(0);
+});

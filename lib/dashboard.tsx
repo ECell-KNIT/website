@@ -21,7 +21,6 @@ export function signin(v: View) {
         op={verify ? "redeem" : "magic"}
         className="panel"
         button={verify ? "Sign in" : "Send code"}
-        consent={!verify}
       >
         <Field name="email" label="Email" type="email" max={254} />
         {verify && <Field name="code" label="Email code" max={64} />}
@@ -67,7 +66,6 @@ export async function dashboard(v: View) {
         <Form
           v={v}
           className="panel"
-          consent
           op={pitch ? "pitch:" + pitch.id + ":" + pitch.revision : "pitch"}
           button={pitch ? "Resubmit startup" : "Submit startup"}
         >
@@ -129,7 +127,7 @@ export async function dashboard(v: View) {
   }
   if (v.path === "/dashboard/profile")
     return (
-      <Form v={v} className="narrow panel" op="profile" button="Save profile" consent>
+      <Form v={v} className="narrow panel" op="profile" button="Save profile">
         <p>{u.email}</p>
         <Field name="name" label="Name" max={100} value={u.name || ""} />
         {isKnit(u.email) ? (
@@ -181,7 +179,7 @@ export async function dashboard(v: View) {
         {u.suspended ? (
           empty("Your listing is suspended. Contact the council for a review.")
         ) : (
-          <Form className="panel" v={v} op="listing" button="Save listing" consent>
+          <Form className="panel" v={v} op="listing" button="Save listing">
             <p>
               Only signed-in students can browse profiles. Do not include contact details. Accepting a
               connection shares both email addresses.
@@ -402,6 +400,7 @@ export async function dashboard(v: View) {
       </p>
       <div className="inline">
         <a href="/dashboard/profile">Edit profile</a>
+        <a href="/privacy">Privacy requests</a>
         <a href="/dashboard/finder">
           Co-founder profile ·{" "}
           {u.alumni

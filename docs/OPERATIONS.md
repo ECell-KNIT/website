@@ -45,6 +45,15 @@ npm start
 
 Confirm the institute domain policy, branch labels, roll example and pattern, council mailbox, mail sender and consent wording. In Council → Privacy notice set the deletion contact and retention period. In Contact and social links supply the actual council email. Verify end-to-end delivery to more than one supported student mailbox. A verified email proves control of that mailbox. KNIT roll numbers come from verified college email addresses. This build does not query an institute registry.
 
+### Consent and privacy requests
+
+Take a verified backup before applying migration 006 as the migration owner. Run the Compose permissions step after migration. On a local installation with the limited ecell_app role, the table owner must also run `GRANT SELECT, INSERT, DELETE ON public.consent_events TO ecell_app;`. Keep migration credentials out of the running app.
+
+Confirm that the council controls the contact mailbox and can receive a test request before launch. With SMTP and council email configured, signed-in students can submit requests from Dashboard → Privacy requests. A queued request still needs follow-up. Monitor delivery failures and the mailbox. Assign an authorised reviewer, verify identity, identify affected records and processors, act on withdrawals, handle any required retention, and confirm the outcome to the requester. Keep a restricted case log and reapply relevant decisions after restoring a backup. Do not put requests in GitHub issues.
+
+The consent log contains an action, notice digest, timestamp and a student ID where applicable. Sign-in and newsletter records are unlinked. Anonymous records cannot prove an individual identity. Archive each approved notice, retention setting and matching source revision separately before editing. The digest alone cannot reconstruct old wording. Nightly cleanup uses RETENTION_DAYS (default 180). Deleting a student cascades to linked consent records. This change does not backfill consent, verify age, obtain parental authorisation or automate council decisions. Review those processes with the institute before launch.
+
+
 ## One-VPS production deployment
 
 Use a maintained Linux distribution, Docker Engine and the Compose v2 plugin. Allow public TCP 80 and 443 and optionally UDP 443. Restrict SSH to trusted operators. Keep the application, database and mail worker ports private. Set DNS A and, if reachable over IPv6, AAAA for the site hostname before starting Caddy. Allow outbound SMTP, DNS and certificate issuance. Synchronise the VPS clock.

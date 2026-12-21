@@ -58,7 +58,12 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await pool.end();
 });
-const submit = (p: Page) => p.locator('form button[type="submit"]').first().click();
+async function submit(p: Page) {
+  const button = p.locator('form button[type="submit"]').first();
+  const consent = button.locator("xpath=ancestor::form").locator('[name="_consent"]');
+  if (await consent.count()) await consent.check();
+  await button.click();
+}
 test("keyboard users can skip navigation and close the mobile menu", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Tab");
@@ -189,6 +194,12 @@ test("rejects cross-origin, traps bots and refuses duplicate submissions", async
     });
   expect((await post("https://wrong.example", "")).status()).toBe(403);
   expect((await post(process.env.ORIGIN!, "bot")).status()).toBe(403);
+  const box = page.locator('[name="_consent"]');
+  await expect(box).not.toBeChecked();
+  expect((await post(process.env.ORIGIN!, "")).status()).toBe(400);
+  data._consent = "stale";
+  expect((await post(process.env.ORIGIN!, "")).status()).toBe(409);
+  data._consent = await box.inputValue();
   expect((await post(process.env.ORIGIN!, "")).status()).toBe(200);
   expect((await post(process.env.ORIGIN!, "")).status()).toBe(409);
 });
@@ -443,6 +454,8 @@ test("production cache headers separate assets, pages and protected media", asyn
 });
 test("one campus network can exceed the old sign-in caps", async ({ request }) => {
   const { formToken, sign } = await import("../lib/core");
+  const { noticeVersion } = await import("../lib/consent");
+  const { defaults } = await import("../lib/catalog");
   const seed = token();
   for (const [op, count] of [
     ["magic", 12],
@@ -453,7 +466,13 @@ test("one campus network can exceed the old sign-in caps", async ({ request }) =
       on conflict(key) do update set n=excluded.n`);
     const response = await request.post("/submit", {
       headers: { origin: process.env.ORIGIN!, cookie: "seed=" + seed },
-      form: { _csrf: formToken(seed, op), _op: op, email: "campus@example.org", code: "invalid" },
+      form: {
+        _consent: noticeVersion(op, defaults.privacy.notice),
+        _csrf: formToken(seed, op),
+        _op: op,
+        email: "campus@example.org",
+        code: "invalid",
+      },
       maxRedirects: 0,
     });
     expect.soft(response.status()).toBe(op === "magic" ? 303 : 403);
@@ -653,11 +672,21 @@ test("two verified accounts form a team and each gets a ticket", async ({ browse
   };
   const a = await member(1);
   await a.fill("[name=team]", "Comets");
+  await a
+    .getByRole("button", { name: "Create team" })
+    .locator("xpath=ancestor::form")
+    .locator('[name="_consent"]')
+    .check();
   await a.getByRole("button", { name: "Create team" }).click();
   const code = await a.locator("strong.notice").innerText();
   const b = await member(2);
   await b.getByText("Join with an invite").click();
   await b.fill("[name=code]", code);
+  await b
+    .getByRole("button", { name: "Join team" })
+    .locator("xpath=ancestor::form")
+    .locator('[name="_consent"]')
+    .check();
   await b.getByRole("button", { name: "Join team" }).click();
   await expect(b.locator(".ticket")).toBeVisible();
   await a.reload();

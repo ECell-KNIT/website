@@ -289,6 +289,7 @@ export async function manage(
     return { to: to + "?parent=" + item.parent };
   }
   if (action === "release") {
+    check(admin.role === "director", "Only directors can release certificates.", 403);
     check(kind === "attendance" && item && item.d.status === "Attended");
     const event = await get("events", item.parent!);
     check(event && event.d.ends <= local(), "The event has not ended.", 400);

@@ -22,15 +22,15 @@ docker compose exec maintenance npm run cli -- backup --keep 14
 - [ ] Create and enroll one person at a time. Have them enter a unique password privately. Enter the displayed setup key in their authenticator app as a time-based code, SHA-1, six digits, 30 seconds. Confirm the first code at the prompt and wait for the next code to sign in at `/admin`.
 
 ```sh
-docker compose exec app npm run cli -- create-admin newdirector director
-docker compose exec app npm run cli -- enroll-totp newdirector
+docker compose run --rm admin-cli create-admin newdirector director
+docker compose run --rm admin-cli enroll-totp newdirector
 ```
 
 - [ ] Confirm the incoming director can sign in, see the right sections and sign out. Confirm a second trusted operator has recovery access. Keep a list of names and roles without passwords or codes.
 - [ ] For a replacement phone, verify the person's identity first. Repeat enrollment with the following command. Successful replacement revokes existing sessions.
 
 ```sh
-docker compose exec app npm run cli -- enroll-totp newdirector --replace
+docker compose run --rm admin-cli enroll-totp newdirector --replace
 ```
 
 ## 3. Rehearse recovery in isolation
@@ -50,7 +50,7 @@ docker compose exec app npm run cli -- enroll-totp newdirector --replace
 - [ ] After the replacement accounts work, disable every outgoing operator. Verify their old sessions no longer work.
 
 ```sh
-docker compose exec app npm run cli -- disable olddirector
+docker compose run --rm admin-cli disable olddirector
 ```
 
 - [ ] Remove outgoing access to server administration, mail, DNS and backup storage. Transfer recovery ownership. Record the date, directors and unresolved issues with the professor in charge.

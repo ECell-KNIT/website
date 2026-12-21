@@ -1,27 +1,18 @@
 import { z } from "zod";
 import { sql, rows, one, get, add, list, lock, update, type Data, type Student, type Item } from "./db";
 import { check, text, email, id, local, datetime, sign, token, origin, ist, same } from "./core";
-import { branches, years, settings, state, visible } from "./catalog";
+import { branches, years, settings, registrationOpen, state, visible } from "./catalog";
 import { rollPattern, currentStudent, alumniMessage, isKnit } from "./identity";
 import { attempt } from "./auth";
 import { mail } from "./mail";
 import { snapshot, apply } from "./submission";
-import { confirmSeat, promote } from "./manage";
+import { confirmSeat, promote, reserveSlot } from "./manage";
 
 // Lock the event before counting seats so concurrent requests cannot overbook.
 export async function register(eventId: string, student: Student) {
   check(!student.alumni, alumniMessage);
   const event = await get("events", id.parse(eventId), true);
-  check(
-    event &&
-      !event.d.teamSize &&
-      visible(event) &&
-      event.d.mode === "Internal" &&
-      event.d.ends > local() &&
-      (!event.d.registerUntil || event.d.registerUntil > local()),
-    "Registration is closed.",
-    409,
-  );
+  check(event && !event.d.teamSize && registrationOpen(event.d), "Registration is closed.", 409);
   const occupied = await one<{ n: number }>(
     sql`select count(*)::int n from records where kind='attendance' and parent=${eventId} and d->>'status'<>'Waitlisted'`,
   );
@@ -49,7 +40,7 @@ export async function cancel(key: string, student: Student) {
   const event = await get("events", registration.parent!, true);
   const current = await get("attendance", key, true);
   check(
-    event && current && !event.d.teamSize && event.d.ends > local() && current.d.status !== "Attended",
+    event && current && !event.d.teamSize && event.d.starts > local() && current.d.status !== "Attended",
     "This ticket cannot be cancelled.",
     409,
   );
@@ -313,6 +304,7 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
         "Choose a future slot for a listed mentor.",
         400,
       );
+      await reserveSlot(mentor.id, slot);
       const open = await list(
         "requests",
         sql`owner=${student.id} and (d->>'status'='Requested' or (d->>'status' in ('Accepted','Rescheduled') and d->>'slot'>${local()}))`,
@@ -382,11 +374,7 @@ async function squad(key: string, action: string, fields: Data, u: Student) {
     } else await rows(sql`delete from records where id=${mine.id}`);
     return;
   }
-  check(
-    visible(e) && (e.d.registerUntil || e.d.starts) > local() && e.d.starts > local(),
-    "Registration is closed.",
-    409,
-  );
+  check(registrationOpen(e.d), "Registration is closed.", 409);
   const tickets = await list("attendance", sql`parent=${key}`);
   check(!mine && !tickets.some((t) => t.owner === u.id), "You already belong to a team.", 409);
   check(tickets.length + size <= Number(e.d.capacity), "No complete team slots remain.", 409);

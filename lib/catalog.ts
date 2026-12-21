@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { check, text, datetime, email, id, sign, local, siteSections } from "./core";
+import { check, text, datetime, email, id, sign, local, moment, siteSections } from "./core";
 import { one, rows, sql, type Item, type Data } from "./db";
 export const defaults: Record<string, Data> = {
   homepage: {
@@ -82,7 +82,7 @@ export const catalog: Record<string, Spec[]> = {
     ],
   ],
   contact: [
-    ["email", "Council email", "email?", 254, "Receives private alerts and appears in the footer."],
+    ["email", "Council email", "email", 254, "Receives private alerts and appears in the footer."],
     ["instagram", "Instagram", "url?"],
     linkedin,
     ["youtube", "YouTube", "url?"],
@@ -317,6 +317,26 @@ export function state(item: Item, now = local()) {
 }
 
 // Scheduled stories remain private until their start time.
+export function registrationOpen(d: Data, now = local()) {
+  return (
+    d.published === "yes" &&
+    d.mode === "Internal" &&
+    d.starts > now &&
+    d.ends > now &&
+    (!d.registerUntil || d.registerUntil > now)
+  );
+}
+
+export function checkInOpen(d: Data, now = Date.now()) {
+  const margin = 7200000;
+  return (
+    d.published === "yes" &&
+    d.mode === "Internal" &&
+    now >= +moment(d.starts) - margin &&
+    now < +moment(d.ends) + margin
+  );
+}
+
 export function visible(item: Item, now = local()) {
   return item.d.published === "yes" && (item.kind !== "posts" || item.d.starts <= now);
 }

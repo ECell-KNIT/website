@@ -30,7 +30,7 @@ import { cancel, register, community, connections, newsletter, studentAction } f
 import { cleanup, purge, demo } from "../lib/maintenance";
 import { root, serve, photo, pdf } from "../lib/media";
 import { backup, restore } from "../lib/backup";
-import { version, overlap } from "../lib/catalog";
+import { version, overlap, validate } from "../lib/catalog";
 import { PDFDocument } from "pdf-lib";
 let dir: string;
 const ago = () => local(Date.now() - 3600000),
@@ -52,7 +52,7 @@ const event = () =>
     slug: randomUUID(),
     venue: "Hall",
     description: "Talk",
-    starts: ago(),
+    starts: local(Date.now() + 1800000),
     ends: later(),
     mode: "Internal",
     capacity: "1",
@@ -227,13 +227,26 @@ it("serialises capacity, promotes waitlist, checks signed ticket and releases on
 it("limits mentor requests and queues changes", async () => {
   const u = await student(1),
     m = await add("mentors", { published: "yes", name: "Mentor", expertise: "Design", bio: "Founder" });
-  const request = () => studentAction(["request", m.id], { slot: later(), topic: "Idea" }, u);
+  const request = (slot = later()) => studentAction(["request", m.id], { slot, topic: "Idea" }, u);
   await request();
-  await request();
-  await expect(request()).rejects.toThrow();
+  await expect(request()).rejects.toThrow(/reserved/);
+  const second = local(Date.now() + 7200000);
+  await request(second);
+  await expect(request(local(Date.now() + 10800000))).rejects.toThrow(/two open/);
   const r = (await list("requests"))[0];
+  const a = await admin();
+  await expect(
+    atomic(() =>
+      manage(
+        a,
+        ["admin", "save", "requests", r.id, "1"],
+        { slot: second, status: "Rescheduled" },
+        new FormData(),
+      ),
+    ),
+  ).rejects.toThrow(/reserved/);
   await manage(
-    await admin(),
+    a,
     ["admin", "save", "requests", r.id, "1"],
     { slot: later(), status: "Rescheduled" },
     new FormData(),
@@ -1014,4 +1027,48 @@ it("restricts analytics to directors and separates check-ins from unique attende
   expect(r.stats.visits).toBe(2);
   expect(r.stats.admitted).toBe(2);
   expect(r.events).toHaveLength(2);
+});
+
+it("requires a valid council address when saving contact settings", () => {
+  expect(() => validate("contact", {}, [])).toThrow(/Council email/);
+  expect(() => validate("contact", { email: "bad" }, [])).toThrow();
+  expect(validate("contact", { email: "team@example.org" }, []).email).toBe("team@example.org");
+});
+it("keeps renamed tickets current and stops promotions at the deadline", async () => {
+  const e = await event(),
+    u = await student(1),
+    v = await student(2),
+    a = await admin();
+  const first = await register(e.id, u),
+    waiting = await register(e.id, v);
+  await atomic(() =>
+    manage(
+      a,
+      ["admin", "save", "events", e.id, "1"],
+      { ...e.d, slug: "talk", title: "New title", registerUntil: local(), capacity: "2" },
+      new FormData(),
+    ),
+  );
+  await atomic(() => cancel(first.id, u));
+  const row = await get("attendance", waiting.id);
+  expect(row?.d.title).toBe("New title");
+  expect(row?.d.status).toBe("Waitlisted");
+  await update(e, { ...e.d, starts: local() });
+  await expect(register(e.id, u)).rejects.toThrow(/closed/);
+});
+it("serializes simultaneous requests for one mentor slot", async () => {
+  const m = await add("mentors", {
+    published: "yes",
+    name: "Mentor",
+    expertise: "Design",
+    bio: "Founder",
+  });
+  const slot = later();
+  const results = await Promise.allSettled(
+    [await student(1), await student(2)].map((u) =>
+      atomic(() => studentAction(["request", m.id], { slot, topic: "Idea" }, u)),
+    ),
+  );
+  expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  expect(await list("requests")).toHaveLength(1);
 });

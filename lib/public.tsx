@@ -390,7 +390,7 @@ export async function events(v: View, detail?: Item) {
   function card(i: Item) {
     const d = i.d,
       finished = d.ends <= t,
-      closed = finished || (d.registerUntil || d.ends) <= t,
+      closed = finished || (d.registerUntil || d.starts) <= t,
       gallery = finished ? galleries.filter((g) => g.parent === i.id) : [];
     return (
       <article key={i.id} className={"event" + (d.thumb ? " with-poster" : "")}>
@@ -423,7 +423,7 @@ export async function events(v: View, detail?: Item) {
           )}
           {!finished && d.mode !== "None" && (
             <div className={closed ? "reg-state closed" : "reg-state"}>
-              {closed ? "Registration closed" : "Register by " + ist(d.registerUntil || d.ends)}
+              {closed ? "Registration closed" : "Register by " + ist(d.registerUntil || d.starts)}
             </div>
           )}
           {detail && !closed && d.mode === "External" && (

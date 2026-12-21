@@ -2,11 +2,13 @@ import { currentStudent } from "./identity";
 import type { Student } from "./db";
 import { z } from "zod";
 import { can, type Outcome } from "./auth";
-import { check, local, moment, sections, id, text, ist, sign, origin } from "./core";
+import { check, local, sections, id, text, ist, sign, origin } from "./core";
 import { sql, rows, one, get, update, add, list, lock, type Item, type Admin, type Data } from "./db";
 import { mail } from "./mail";
 import { photo, file, pdf } from "./media";
 import {
+  registrationOpen,
+  checkInOpen,
   ordered,
   catalog,
   state,
@@ -121,8 +123,19 @@ export async function confirmSeat(registration: Item) {
     { ticket: ticket(registration) },
   );
 }
+// Both submission and scheduling run inside the signed action transaction.
+export async function reserveSlot(mentor: string, slot: string, except?: string) {
+  await lock("mentor:" + mentor + ":" + slot);
+  const conflict = await one(
+    sql`select id from records where kind='requests' and parent=${mentor} and d->>'slot'=${slot} and d->>'status' in ('Requested','Accepted','Rescheduled') and id is distinct from ${except ?? null}::uuid limit 1`,
+  );
+  check(!conflict, "This mentor slot is already reserved.", 409);
+}
+
 // Call with the event locked, in the same transaction that freed the seats.
 export async function promote(eventId: string, seats = 1) {
+  const event = await get("events", eventId, true);
+  if (!event || event.d.teamSize || !registrationOpen(event.d)) return;
   const waiting = await rows(
     sql`select * from records where kind='attendance' and parent=${eventId}
       and d->>'status'='Waitlisted' order by created,pos,id limit ${seats} for update`,
@@ -235,10 +248,8 @@ export async function manage(
     check(kind === "attendance");
     const event = await get("events", id.parse(key), true);
     check(event && event.d.published === "yes" && event.d.mode === "Internal");
-    const now = Date.now();
-    const margin = 2 * 3600000;
     check(
-      now >= +moment(event.d.starts) - margin && now < +moment(event.d.ends) + margin,
+      checkInOpen(event.d),
       "Outside the check-in window. Check in from two hours before start until two hours after end.",
       400,
     );
@@ -414,7 +425,7 @@ export async function manage(
         "Keep internal registration and enough seats for confirmed students.",
         400,
       );
-    if (registrations.length > occupied && Number(data.capacity) > Number(item.d.capacity))
+    if (registrations.length > occupied && Number(data.capacity) > occupied)
       vacancies = Number(data.capacity) - occupied;
     if (registrations.some((registration) => registration.d.certificate))
       check(data.ends <= local(), "Certificates have already been released.", 400);
@@ -466,7 +477,11 @@ export async function manage(
       );
     }
     if (kind === "requests") {
-      if (data.status !== "Declined") check(data.slot > local(), "Choose a future time.", 400);
+      if (data.status !== "Declined") {
+        check(data.slot > local(), "Choose a future time.", 400);
+        check(item.parent);
+        await reserveSlot(item.parent, data.slot, item.id);
+      }
       await mail(
         item.d.email,
         "Mentor session update",
@@ -504,6 +519,10 @@ export async function manage(
           },
           null,
           saved.id,
+        );
+      if (item)
+        await rows(
+          sql`update records set d=jsonb_set(d,'{title}',to_jsonb(${saved.d.title}::text)),revision=revision+1 where kind='attendance' and parent=${saved.id} and d->>'title' is distinct from ${saved.d.title}`,
         );
       if (vacancies > 0) await promote(saved.id, vacancies);
       if (galleryFile) return { to: to + "/" + saved.id };

@@ -5,7 +5,7 @@ import { one, list, sql, rows, type Item, type Data } from "./db";
 import { ist, local, text } from "./core";
 import { ticket } from "./manage";
 import { connections } from "./student";
-import { branches, years, visible, state } from "./catalog";
+import { branches, years, checkInOpen, visible, state } from "./catalog";
 import { type View, Field, Form, empty } from "./ui";
 export function signin(v: View) {
   const verify = v.path === "/signin/code";
@@ -313,16 +313,22 @@ export async function dashboard(v: View) {
                             </>
                           )}
                         </p>
-                        {p.ends > local() && d.status !== "Attended" && (
+                        {d.status !== "Attended" && (
                           <>
-                            {d.status === "Confirmed" && (
+                            {d.status === "Confirmed" &&
+                              p.published === "yes" &&
+                              p.starts > local() &&
+                              !checkInOpen(p) && (
+                                <p>Your QR ticket will appear here two hours before the event starts.</p>
+                              )}
+                            {d.status === "Confirmed" && checkInOpen(p) && (
                               <img
                                 className="ticket"
                                 alt="Signed admission ticket"
                                 src={await QRCode.toDataURL(ticket(i))}
                               />
                             )}
-                            {!d.team && (
+                            {!d.team && p.starts > local() && (
                               <Form v={v} op={"cancel:" + i.id} button="Cancel registration" danger />
                             )}
                           </>

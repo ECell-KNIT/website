@@ -184,6 +184,12 @@ test("student code, application edits, registration, PDF, public verification an
   await expect(page.locator("main")).toContainText("Design");
   await page.goto("/events/demo-workshop");
   await submit(page);
+  await expect(page.locator(".ticket")).toHaveCount(0);
+  const demoEvent = (await one(
+    sql`select * from records where kind='events' and d->>'slug'='demo-workshop'`,
+  ))!;
+  await update(demoEvent, { ...demoEvent.d, starts: local(Date.now() + 3600000) });
+  await page.reload();
   await expect(page.locator(".ticket")).toBeVisible();
   const i = (await one(sql`select * from records where kind='attendance'`))!;
   await page.addScriptTag({ url: "/qr.js" });
@@ -301,13 +307,7 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
   }
 });
 test("health, metadata, unauthorised and missing routes", async ({ request }) => {
-  for (const path of [
-    "/healthz",
-    "/robots.txt",
-    "/sitemap.xml",
-    "/favicon.ico",
-    "/site.css",
-  ]) {
+  for (const path of ["/healthz", "/robots.txt", "/sitemap.xml", "/favicon.ico", "/site.css"]) {
     const r = await request.get(path);
     expect(r.status()).toBe(200);
     expect(r.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
@@ -542,7 +542,7 @@ test("minified scanner reads a signed ticket from a simulated camera and checks 
     slug: "scan",
     venue: "Hall",
     description: "Workshop",
-    starts: local(Date.now() - 3600000),
+    starts: local(Date.now() + 1800000),
     ends: local(Date.now() + 3600000),
     published: "yes",
     capacity: "10",

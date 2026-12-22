@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { functionsMode } from "./provider";
 import { logFailure } from "./log";
 import { validateRecord } from "./schema";
@@ -46,6 +47,7 @@ export const pool = new Pool({
   connectionTimeoutMillis: 4000,
   max: functionsMode() ? 4 : 12,
 });
+if (process.env.VERCEL === "1") attachDatabasePool(pool);
 pool.on("error", () => logFailure("db_connection_lost"));
 const db = drizzle(pool);
 const context = new AsyncLocalStorage<Pick<typeof db, "execute">>();

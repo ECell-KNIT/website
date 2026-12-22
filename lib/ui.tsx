@@ -85,14 +85,14 @@ export function Form({
           <a className="textlink" href="/privacy" target="_blank" rel="noopener noreferrer">
             Privacy notice and withdrawal options (opens in a new tab)
           </a>
-          <label>
+          <label className="check-row">
             <input
               type="checkbox"
               required
               name="_consent"
               value={noticeVersion(op, v.site.privacy.notice)}
-            />{" "}
-            I agree that E-Cell KNIT may {purpose}.
+            />
+            <span>I agree that E-Cell KNIT may {purpose}.</span>
           </label>
         </div>
       )}
@@ -128,6 +128,24 @@ export function Field({
 }) {
   const uid = randomUUID();
   const description = help ? uid + "-help" : undefined;
+  if (type === "checkbox") {
+    return (
+      <div className="field">
+        <label className="check-row" htmlFor={uid}>
+          <input
+            aria-describedby={description}
+            id={uid}
+            type="checkbox"
+            name={name}
+            value="yes"
+            defaultChecked={value === "yes"}
+          />
+          <span>{label}</span>
+        </label>
+        {help && <small id={description} className="helptext">{help}</small>}
+      </div>
+    );
+  }
   const attrs = { "aria-describedby": description, name, id: uid, defaultValue: value, required, "aria-required": required };
   return (
     <div className="field">
@@ -147,8 +165,6 @@ export function Field({
           </select>
         ) : type === "area" ? (
           <textarea {...attrs} rows={5} maxLength={max} placeholder={placeholder} />
-        ) : type === "checkbox" ? (
-          <input aria-describedby={description} id={uid} type="checkbox" name={name} value="yes" defaultChecked={value === "yes"} />
         ) : (
           <input
             {...attrs}

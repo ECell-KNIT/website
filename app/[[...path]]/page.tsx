@@ -122,8 +122,19 @@ export default async function Page({ params, searchParams }: Props) {
   if (q.retry) v.draft = takeDraft(v.seed, jar.get("sid")?.value || "", path, q.retry);
   let body: ReactNode;
   if (base === "admin") {
-    if (v.student) notFound();
-    if (!v.admin) {
+    if (v.student) {
+      body = (
+        <section className="wrap inner narrow account-switch">
+          <div className="label">Council administration</div>
+          <h1>Student account active</h1>
+          <p>Sign out to use your council account, or open a private window to stay signed in here.</p>
+          <Form v={v} op="logout" button="Sign out and continue">
+            <input type="hidden" name="destination" value="council" />
+          </Form>
+          <a className="textlink" href="/dashboard">Back to dashboard</a>
+        </section>
+      );
+    } else if (!v.admin) {
       if (path !== "/admin" && !(path === "/admin/verify" && v.pending)) redirect("/admin");
       body = credentials(v);
     } else {

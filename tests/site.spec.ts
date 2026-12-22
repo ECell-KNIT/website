@@ -236,7 +236,11 @@ test("student code, application edits, registration, PDF, public verification an
   await page.selectOption("[name=year]", "2");
   await submit(page);
   await expect(page.locator("main")).toContainText("25204");
-  await page.goto("/dashboard/pitch");
+  const pitchLink = page.locator('.dashboard a[href="/dashboard/pitch"]');
+  await expect(pitchLink).toHaveCSS("color", "rgb(11, 12, 8)");
+  await expect(pitchLink).toHaveCSS("text-decoration-line", "none");
+  await pitchLink.click();
+  await expect(page.locator('.check-row input[name="referral"]')).toBeVisible();
   for (const name of ["title", "problem", "solution", "audience", "team", "support"])
     await page.fill("[name=" + name + "]", "Orbit " + name);
   await page.selectOption("[name=stage]", "Prototype");
@@ -286,7 +290,12 @@ test("student code, application edits, registration, PDF, public verification an
   expect((await file.body()).subarray(0, 5).toString()).toBe("%PDF-");
   await page.goto("/verify/" + certificate);
   await expect(page.locator("main")).toContainText("Student One");
-  await page.goto("/admin");
+  await page.goto("/admin/analytics");
+  await expect(page.getByRole("heading", { name: "Student account active" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Unique attendees");
+  await page.getByRole("button", { name: "Sign out and continue" }).click();
+  await expect(page).toHaveURL(/[/]admin$/);
+  await expect(page.locator("[name=username]")).toBeVisible();
   await expect(page.locator("main")).not.toContainText("Overview");
   await page.context().clearCookies();
   expect((await page.request.get("/download/" + i.id)).status()).toBe(404);
@@ -707,4 +716,22 @@ test("two verified accounts form a team and each gets a ticket", async ({ browse
   await expect(a.locator(".ticket")).toBeVisible();
   await a.close();
   await b.close();
+});
+
+test("consent links and checkbox labels stay separate on mobile and desktop", async ({ page }) => {
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/signin");
+    const row = page.locator(".consent .check-row");
+    const link = await page.locator(".consent a").boundingBox();
+    const box = await row.locator("input").boundingBox();
+    const text = await row.locator("span").boundingBox();
+    expect(box!.y).toBeGreaterThan(link!.y + link!.height);
+    expect(text!.x).toBeGreaterThan(box!.x + box!.width);
+    expect(text!.x + text!.width).toBeLessThanOrEqual(width);
+    await row.locator("span").click();
+    await expect(row.locator("input")).toBeChecked();
+    await row.locator("input").press("Space");
+    await expect(row.locator("input")).not.toBeChecked();
+  }
 });

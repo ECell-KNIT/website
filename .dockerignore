@@ -11,3 +11,4 @@ playwright-report
 # Backup encryption keys and private archives
 *.key
 secrets/
+docs/screenshots/

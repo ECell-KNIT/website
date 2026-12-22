@@ -15,7 +15,7 @@ Kamla Nehru Institute of Technology, Sultanpur
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
-[Setup](#get-it-running) · [Configuration](#configuration) · [Deployment](#deploy) · [Testing](#testing) · [Documentation](#guides)
+[Screenshots](#screenshots) · [Setup](#get-it-running) · [Configuration](#configuration) · [Deployment](#deploy) · [Testing](#testing) · [Documentation](#guides)
 
 </div>
 
@@ -30,6 +30,16 @@ innovation and collaboration across the institute.
 The platform brings event management, startup submissions,
 mentorship, student engagement and council administration
 together in one application.
+
+## Screenshots
+
+These previews use fictional demo data.
+
+![Desktop homepage with links to events and founder resources](docs/screenshots/home.webp)
+
+| Mobile homepage | Events | Idea Notebook |
+| --- | --- | --- |
+| ![Mobile navigation and homepage](docs/screenshots/mobile.webp) | ![Upcoming workshop and registration deadline](docs/screenshots/events.webp) | ![Form for suggesting an event to the council](docs/screenshots/ideas.webp) |
 
 ## Features
 

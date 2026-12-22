@@ -96,8 +96,17 @@ services:
       - ./docker/app-permissions.sql:/scripts/app-permissions.sql:ro
     command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/scripts/app-permissions.sql"]
 
+  scanner:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    volumes:
+      - signatures:/var/lib/clamav
+
   app:
     <<: *service
+    environment:
+      <<: *runtime-env
+      CLAMAV_HOST: scanner
     healthcheck: &runtime-health
       test: ["CMD", "node", "--import", "tsx", "scripts/probe.ts", "app"]
       interval: 20s
@@ -181,6 +190,7 @@ secrets:
     file: "${BACKUP_KEY_FILE:?set BACKUP_KEY_FILE}"
 
 volumes:
+  signatures:
   database:
   media:
   archives:

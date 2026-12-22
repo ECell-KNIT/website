@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, lstat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { validatePdf } from "./pdf-upload";
 import sharp from "sharp";
 import { type Data, type Item, sql, one } from "./db";
 import { check, local, plain } from "./core";
@@ -49,22 +49,7 @@ export async function photo(bytes: Buffer, square = false) {
   }
 }
 export async function pdf(f: File) {
-  const b = Buffer.from(await f.arrayBuffer());
-  check(
-    f.size <= 5242880 &&
-      f.type === "application/pdf" &&
-      b.subarray(0, 5).toString() === "%PDF-" &&
-      b.subarray(-1024).includes("%%EOF"),
-    "Use a PDF up to 5 MB.",
-    400,
-  );
-  try {
-    const doc = await PDFDocument.load(b, { throwOnInvalidObject: true });
-    if (!doc.getPageCount()) throw Error();
-  } catch {
-    check(false, "Use an unencrypted, readable PDF.", 400);
-  }
-  return store(b, "pdf");
+  return store(await validatePdf(f), "pdf");
 }
 export async function serve(req: Request, name: string, sid: string) {
   if (!filename.test(name)) return plain(404);

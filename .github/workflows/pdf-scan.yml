@@ -1,0 +1,44 @@
+name: PDF scanner
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/pdf-scan.yml"
+      - "compose.yaml"
+      - "lib/pdf-upload.ts"
+      - "lib/media.ts"
+      - "tests/pdf-scan.integration.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check PDF storage with a real scanner and during an outage
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=$(awk '/^  scanner:$/ {getline; print $2}' compose.yaml)
+          [[ "$image" =~ ^clamav/clamav:[0-9]+\.[0-9]+$ ]]
+          trap 'docker rm -f pdf-scanner >/dev/null 2>&1 || true' EXIT
+          docker run -d --name pdf-scanner -p 127.0.0.1:3310:3310 "$image"
+          export CLAMAV_HOST=127.0.0.1 NODE_ENV=production
+          for attempt in {1..90}; do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",3310),2); s.sendall(b"zPING\0"); assert s.recv(16).startswith(b"PONG")' 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          node --import tsx tests/pdf-scan.integration.ts online
+          docker stop -t 10 pdf-scanner
+          node --import tsx tests/pdf-scan.integration.ts offline

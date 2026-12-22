@@ -212,7 +212,7 @@ Restored sessions, email challenges and receipts are cleared. Pending deliveries
 
 ## Upgrades
 
-For 1.0.0 set ALLOWED_DOMAINS=knit.ac.in explicitly on older servers. An old empty value still enables open mode. Copy the new roll pattern, example and campus limits from .env.example. Migration 003 invalidates student sessions and leaves historical snapshots intact. Existing KNIT accounts acquire verified details on the next sign-in. Resolve conflicting legacy roll claims with the council before reissuing access. Migration 004 rejects malformed enum values. Inspect invalid records on a private staging copy before upgrading. Migration 005 adds the public cache revision. Never modify the applied files.
+For 1.0.0 set ALLOWED_DOMAINS=knit.ac.in explicitly on older servers. For HTTPS, an empty value now requires ALLOW_OPEN_SIGNIN=1. Keep that flag disabled for campus use. Remote SMTP requires TLS. Reserve SMTP_PLAIN=1 for a loopback test server. Copy the new roll pattern, example and campus limits from .env.example. Migration 003 invalidates student sessions and leaves historical snapshots intact. Existing KNIT accounts acquire verified details on the next sign-in. Resolve conflicting legacy roll claims with the council before reissuing access. Migration 004 rejects malformed enum values. Inspect invalid records on a private staging copy before upgrading. Migration 005 adds the public cache revision. Never modify the applied files.
 
 1. Read the release notes. Back up and test restoring on a separate host. Stop writes and preserve .env and named volumes. Keep the Compose project name knit. Never use `docker compose down -v` during an upgrade.
 2. Put the new source in a clean directory. Keep the same private settings, hostname and key. Run `docker compose build app`, stop the previous app and worker, stop maintenance, then run `docker compose run --rm --no-deps init-roles`, `docker compose run --rm --no-deps migrate` and `docker compose run --rm --no-deps permissions` in order against the running database. Stop if any command fails and then `docker compose up -d`. Ordered SQL files in migrations are applied once inside a transaction. Do not edit previously applied files.
@@ -266,3 +266,35 @@ Run Vitest before starting the HTTP process. Its recovery test needs the configu
 | Database unavailable | Check Postgres health, disk, migrated schema, credentials, database URL and container logs. Keep credentials out of support requests. |
 | Restore rejected | Confirm services and scheduled tasks are stopped, no listener is active and the archive, key and PostgreSQL client tools match. Preserve the original archive. |
 | Production image fails to start | Check architecture-specific Sharp dependencies, volume ownership, .env permissions, ORIGIN, the migration exit code and the Node version. |
+
+## Optional service alerts
+
+Use the existing SMTP account and a council-controlled recipient. No new vendor credentials are needed.
+On the host running Compose, install the locked Node dependencies, set ALERT_TO in the private .env,
+and keep SMTP_PLAIN=0. Run the following from the project root every five minutes under the existing
+operator account. Prevent overlapping runs. Never mount the Docker socket in the web application.
+
+```sh
+node --env-file=.env --import tsx scripts/monitor.ts
+```
+
+The monitor checks the database, app, worker and maintenance health plus proxy and scanner state.
+Where a proxy or scanner has no health check, only its running state is known. Test a real staging
+PDF separately. A change in failing services sends one email. Recovery sends another. Local .monitor
+state advances only after SMTP accepts the message. Exit codes are 0 for healthy, 1 for unhealthy and
+2 for monitor or mail failure. Check scheduler history independently. A dead host cannot send mail.
+
+For an existing daily Drive upload, set MONITOR_DRIVE=1 on the same host with the same absolute BACKUP_DIR.
+For a separate backup computer, run the command there with --drive-only instead. The existing
+scripts/drive-backup.mjs --upload job writes .drive-verified only after download comparison and retention
+processing succeed. A missing, future or 36-hour-old marker triggers an alert. A local backup cannot
+refresh it. The monitor does not schedule uploads or prove the file is still present. Check the first
+successful scheduled upload and rehearse restoration in isolation. Keep DRIVE_BACKUP_RETENTION unchanged.
+
+For a separate HTTPS check set the GitHub Actions repository variable PUBLIC_ORIGIN to the
+canonical public HTTPS origin without a path, port or trailing slash. Use only a public hostname.
+Enable failed workflow notifications for the responsible maintainers and run Public availability
+manually. Confirm notification delivery with a controlled staging outage. Scheduled checks skip
+when the variable is absent. The workflow accepts only a 200 response with the exact body ok.
+The schedule is best effort. Check Actions usage and billing limits before enabling any scheduled
+runs. Leave the variable unset if hosted runs are outside the free allowance.

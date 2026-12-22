@@ -141,7 +141,7 @@ Open [the site](http://127.0.0.1:3000) or [the panel](http://127.0.0.1:3000/admi
 | BACKUP_KEY_FILE | Absolute path to a private 32-byte binary AES-256-GCM encryption key. Required for encrypted backups. |
 | DATA_DIR, BACKUP_DIR | Defaults ./private and ./backups. Compose uses /data and /backups. Keep both outside public and outside version control. |
 | ROLL_NUMBER_PATTERN, ROLL_EXAMPLE | Full-match pattern `[0-9]{2}[1-7][0-9]{2}\|[0-9]{2}8[1-6][0-9]{2}`, example 25204. Maximum 32 characters. Use a bounded expression and test an actual roll before opening applications. |
-| ALLOWED_DOMAINS | Default knit.ac.in. Only an explicitly empty value enables non-KNIT manual profiles. Both request and redemption enforce this rule. |
+| ALLOWED_DOMAINS | Default knit.ac.in. An empty value enables non-KNIT manual profiles. HTTPS also requires ALLOW_OPEN_SIGNIN=1 for that mode. Both request and redemption enforce this rule. |
 | ACADEMIC_YEAR_START_MONTH | Default 8 (August, IST). KNIT years advance on the first of this month. |
 | RECRUITMENT_RATE_LIMIT, REGISTER_LIMIT, REQUEST_LIMIT, CONNECT_LIMIT, REPORT_LIMIT | 600, 300, 40, 100, 30 per verified student and IP per ten minutes. Invalid attempts count. Independent student budgets keep a shared campus IP usable. |
 | IDEA_LIMIT, SUBSCRIBE_LIMIT, TRACK_LIMIT, SCAN_LIMIT | 120, 600, 300, 900 per IP per ten minutes. Anonymous ideas remain moderately capped. |

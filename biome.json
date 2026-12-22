@@ -6,6 +6,7 @@
       "lib/**/*.ts",
       "lib/**/*.tsx",
       "tests/**/*.ts",
+      "scripts/monitor.ts",
       "*.ts",
       "public/enhance.js",
       "public/scan.js"

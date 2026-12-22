@@ -1,0 +1,37 @@
+name: Public availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+permissions: {}
+concurrency:
+  group: public-availability
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLIC_ORIGIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+    steps:
+      - name: Check HTTPS and database readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$PUBLIC_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+            echo "::error::Set PUBLIC_ORIGIN to the public HTTPS origin without a trailing slash."
+            exit 1
+          fi
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          for attempt in 1 2 3; do
+            if status=$(curl --proto '=https' --silent --max-time 12 --connect-timeout 5 \
+              --max-filesize 16 --output "$response" --write-out '%{http_code}' "$PUBLIC_ORIGIN/healthz") &&
+              [[ "$status" == 200 ]] && printf ok | cmp -s - "$response"; then
+              exit 0
+            fi
+            if [[ "$attempt" != 3 ]]; then sleep 8; fi
+          done
+          echo "::error::Public health check failed three times. Check TLS, proxy, app and database."
+          exit 1

@@ -2,7 +2,7 @@ import { promisify } from "node:util";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, open, readdir, rm } from "node:fs/promises";
+import { writeFile, rename, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { backup, unpack } from "../lib/backup.ts";
@@ -92,6 +92,10 @@ try {
     console.log("PASS Remote copy verified:", basename(path));
     step = "backup retention";
     await retain(dir, basename(path));
+    step = "recording verified upload";
+    const marker = join(dir, ".drive-verified");
+    await writeFile(marker + ".tmp", String(Date.now()), { mode: 0o600 });
+    await rename(marker + ".tmp", marker);
   }
 } catch {
   console.error("FAIL", step);

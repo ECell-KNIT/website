@@ -12,3 +12,5 @@ playwright-report
 *.key
 secrets/
 docs/screenshots/
+
+.monitor/

@@ -127,7 +127,8 @@ export function Field({
   placeholder?: string;
 }) {
   const uid = randomUUID();
-  const attrs = { name, id: uid, defaultValue: value, required, "aria-required": required };
+  const description = help ? uid + "-help" : undefined;
+  const attrs = { "aria-describedby": description, name, id: uid, defaultValue: value, required, "aria-required": required };
   return (
     <div className="field">
       <label htmlFor={uid}>
@@ -147,7 +148,7 @@ export function Field({
         ) : type === "area" ? (
           <textarea {...attrs} rows={5} maxLength={max} placeholder={placeholder} />
         ) : type === "checkbox" ? (
-          <input id={uid} type="checkbox" name={name} value="yes" defaultChecked={value === "yes"} />
+          <input aria-describedby={description} id={uid} type="checkbox" name={name} value="yes" defaultChecked={value === "yes"} />
         ) : (
           <input
             {...attrs}
@@ -155,11 +156,14 @@ export function Field({
             maxLength={max}
             placeholder={placeholder}
             autoComplete={
-              type === "password" ? "current-password" : name === "code" ? "one-time-code" : undefined
+              type === "password" ? "current-password" :
+              name === "username" ? "username" :
+              type === "email" ? "email" :
+              name === "code" ? "one-time-code" : undefined
             }
           />
         )}
-        {help && <small className="helptext">{help}</small>}
+        {help && <small id={description} className="helptext">{help}</small>}
       </label>
     </div>
   );

@@ -91,11 +91,22 @@ test("public pages pass automated WCAG A and AA checks", async ({ page }) => {
     "/events/demo-workshop",
     "/ideas",
     "/signin",
+    "/team",
+    "/alumni",
+    "/mentors",
+    "/resources",
+    "/startups",
+    "/startups/venture",
+    "/sponsors",
+    "/ideas/track",
+    "/blog/safe-story",
     "/blog",
     "/privacy",
     "/recruitment",
   ]) {
-    await page.goto(path);
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
+    expect(new URL(page.url()).pathname).toBe(path);
     await page.evaluate(axe.source);
     const issues = await page.evaluate(async () => {
       await document.fonts.ready;
@@ -286,6 +297,9 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
   await page.fill("[name=password]", password);
   await submit(page);
   await expect(page).toHaveURL(/admin\/verify/);
+  await expect(page.locator("[name=code]")).toHaveAccessibleDescription(
+    "Enter six digits from your authenticator.",
+  );
   const r = await page.request.get("/admin/people", { maxRedirects: 0 });
   expect([307, 308]).toContain(r.status());
   await page.fill("[name=code]", totp(secret, Math.floor(Date.now() / 30000)));
@@ -368,7 +382,7 @@ test("health, metadata, unauthorised and missing routes", async ({ request }) =>
   for (const path of ["/healthz", "/robots.txt", "/sitemap.xml", "/favicon.ico", "/site.css"]) {
     const r = await request.get(path);
     expect(r.status()).toBe(200);
-    expect(r.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(r.headers()["referrer-policy"]).toBe("strict-origin");
     if (path === "/healthz") expect(await r.text()).toBe("ok");
     if (path === "/sitemap.xml") {
       expect(await r.text()).toContain("demo-workshop");

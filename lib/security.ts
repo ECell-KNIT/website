@@ -28,6 +28,17 @@ export function config() {
           ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))),
     "Check DATABASE_URL and ORIGIN",
   );
+  if (u.protocol === "https:") {
+    check(
+      (process.env.ALLOWED_DOMAINS ?? "knit.ac.in").trim() || process.env.ALLOW_OPEN_SIGNIN === "1",
+      "Set ALLOWED_DOMAINS or explicitly opt into public sign-in.",
+    );
+    check(
+      process.env.SMTP_PLAIN !== "1" ||
+        ["localhost", "127.0.0.1", "::1"].includes(process.env.SMTP_HOST ?? ""),
+      "Use TLS for remote SMTP.",
+    );
+  }
   sign("startup");
   sessionMonth();
   const example = process.env.ROLL_EXAMPLE || "25204";
@@ -41,7 +52,7 @@ export function policies(path: string, https: boolean, nonce = randomBytes(18).t
     "Content-Security-Policy": `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Referrer-Policy": "strict-origin",
     "Permissions-Policy": `camera=${path === "/admin/attendance/scan" ? "(self)" : "()"}, microphone=(), geolocation=(), payment=(), usb=()`,
     "Cross-Origin-Opener-Policy": "same-origin",
     ...(https ? { "Strict-Transport-Security": "max-age=31536000" } : {}),

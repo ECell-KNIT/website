@@ -1,3 +1,7 @@
+import { after } from "next/server";
+import { functionsMode, mailEnabled } from "../../lib/provider";
+import { drain } from "../../lib/delivery";
+export const maxDuration = 60;
 import { checkConsent, purposeFor } from "../../lib/consent";
 import { settings } from "../../lib/catalog";
 import { logFailure } from "../../lib/log";
@@ -93,59 +97,66 @@ export async function POST(request: Request) {
     )
       return plain(429, undefined, retry());
     check(!fields.website);
-    return finish(
-      await atomic(async () => {
-        const receipt =
-          parts[1] === "export" ||
-          (await one(
-            sql`insert into receipts values(${sign(fields._csrf)},now()+interval '4 hours') on conflict do nothing returning token`,
-          ));
-        check(receipt, "This form was already submitted. Reload before continuing.", 409);
-        retry = () => retryLink(fields._back || "/", seed, sessionId, operation, form);
-        const identity = await who(sessionId, true);
-        const student = identity.student;
-        if (purposeFor(operation)) {
-          const version = checkConsent(operation, form, (await settings()).privacy.notice);
-          // Public submissions must not link a browser to a student account by default.
-          const owner = action === "magic" || action === "subscribe" ? null : (student?.id ?? null);
-          await one(
-            sql`insert into consent_events(student,purpose,notice_version) values(${owner},${action},${version})`,
-          );
+    const outcome = await atomic(async () => {
+      const receipt =
+        parts[1] === "export" ||
+        (await one(
+          sql`insert into receipts values(${sign(fields._csrf)},now()+interval '4 hours') on conflict do nothing returning token`,
+        ));
+      check(receipt, "This form was already submitted. Reload before continuing.", 409);
+      retry = () => retryLink(fields._back || "/", seed, sessionId, operation, form);
+      const identity = await who(sessionId, true);
+      const student = identity.student;
+      if (purposeFor(operation)) {
+        const version = checkConsent(operation, form, (await settings()).privacy.notice);
+        // Public submissions must not link a browser to a student account by default.
+        const owner = action === "magic" || action === "subscribe" ? null : (student?.id ?? null);
+        await one(
+          sql`insert into consent_events(student,purpose,notice_version) values(${owner},${action},${version})`,
+        );
+      }
+      if (["password", "otp", "logout", "magic", "redeem"].includes(action))
+        return login(action, fields, identity, sessionId, ip);
+      if (action === "admin") {
+        check(identity.admin);
+        return manage(identity.admin, parts, fields, form);
+      }
+      if (action === "idea") {
+        const code = await submitIdea(fields, student);
+        return plain(
+          200,
+          "Idea received. Thanks for sharing it with the council. Save this tracking code now. It is shown once. " +
+            code,
+          "/ideas/track",
+        );
+      }
+      if (action === "track") {
+        const idea = await one<Item & { event: Data }>(
+          sql`select r.*,e.d event from records r left join records e on e.id=r.parent where r.kind='ideas' and r.d->>'tracking'=${sign("idea:" + text(100).parse(fields.code))}`,
+        );
+        if (!idea) return plain(404, "Tracking code not found.", "/ideas/track");
+        const event = idea.event?.published === "yes" ? idea.event : null;
+        return plain(
+          200,
+          [idea.d.status, idea.d.note, event?.title].filter(Boolean).join(" · "),
+          event ? "/events/" + event.slug : "/ideas",
+        );
+      }
+      if (["subscribe", "confirm", "remove"].includes(action))
+        return plain(200, await newsletter(parts, fields), "/blog");
+      check(student);
+      return { to: await studentAction(parts, fields, student) };
+    });
+    if (functionsMode() && mailEnabled()) {
+      after(async () => {
+        try {
+          await drain();
+        } catch {
+          logFailure("worker_cycle_failed");
         }
-        if (["password", "otp", "logout", "magic", "redeem"].includes(action))
-          return login(action, fields, identity, sessionId, ip);
-        if (action === "admin") {
-          check(identity.admin);
-          return manage(identity.admin, parts, fields, form);
-        }
-        if (action === "idea") {
-          const code = await submitIdea(fields, student);
-          return plain(
-            200,
-            "Idea received. Thanks for sharing it with the council. Save this tracking code now. It is shown once. " +
-              code,
-            "/ideas/track",
-          );
-        }
-        if (action === "track") {
-          const idea = await one<Item & { event: Data }>(
-            sql`select r.*,e.d event from records r left join records e on e.id=r.parent where r.kind='ideas' and r.d->>'tracking'=${sign("idea:" + text(100).parse(fields.code))}`,
-          );
-          if (!idea) return plain(404, "Tracking code not found.", "/ideas/track");
-          const event = idea.event?.published === "yes" ? idea.event : null;
-          return plain(
-            200,
-            [idea.d.status, idea.d.note, event?.title].filter(Boolean).join(" · "),
-            event ? "/events/" + event.slug : "/ideas",
-          );
-        }
-        if (["subscribe", "confirm", "remove"].includes(action))
-          return plain(200, await newsletter(parts, fields), "/blog");
-        check(student);
-        return { to: await studentAction(parts, fields, student) };
-      }),
-      retry,
-    );
+      });
+    }
+    return finish(outcome, retry);
   } catch (error) {
     if (error instanceof Problem) return plain(error.status, error.message, retry());
     if (error instanceof z.ZodError)

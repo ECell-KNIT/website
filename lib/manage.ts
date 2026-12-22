@@ -1,3 +1,4 @@
+import { mailEnabled } from "./provider";
 import { currentStudent } from "./identity";
 import type { Student } from "./db";
 import { z } from "zod";
@@ -290,7 +291,7 @@ export async function manage(
   if (action === "send") {
     allowed("export");
     check(
-      kind === "posts" && item && visible(item) && process.env.SMTP_HOST && !item.d.sent,
+      kind === "posts" && item && visible(item) && mailEnabled() && !item.d.sent,
       "Check publication, SMTP and prior sends.",
       400,
     );

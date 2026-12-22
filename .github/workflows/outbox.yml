@@ -1,0 +1,28 @@
+name: Retry queued mail
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+permissions: {}
+concurrency:
+  group: production-mail
+  cancel-in-progress: false
+jobs:
+  retry:
+    if: vars.OUTBOX_ENABLED == '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+      OUTBOX_SECRET: ${{ secrets.OUTBOX_SECRET }}
+    steps:
+      - name: Trigger a bounded delivery pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PUBLIC_ORIGIN" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
+          [[ "$OUTBOX_SECRET" =~ ^[a-fA-F0-9]{64}$ ]]
+          status=$(curl --proto '=https' --silent --max-time 65 --connect-timeout 8 \
+            --output /dev/null --write-out '%{http_code}' --request POST \
+            --header "Authorization: Bearer $OUTBOX_SECRET" "$PUBLIC_ORIGIN/api/outbox")
+          [[ "$status" == 204 ]]

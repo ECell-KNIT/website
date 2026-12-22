@@ -1,3 +1,4 @@
+import { mailEnabled, resendEnabled } from "./provider";
 import { logFailure } from "./log";
 import { rollPattern, sessionMonth, parseRoll } from "./identity";
 import { isIP } from "node:net";
@@ -18,6 +19,8 @@ export function address(
   return trust && typeof real === "string" && isIP(real) ? real : ip;
 }
 export function config() {
+  check(["smtp", "resend"].includes(process.env.MAIL_PROVIDER || "smtp"), "Invalid mail provider");
+  if (resendEnabled()) check(mailEnabled(), "Missing Resend settings");
   const u = new URL(origin());
   check(
     process.env.DATABASE_URL &&

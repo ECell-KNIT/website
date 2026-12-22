@@ -1,3 +1,4 @@
+import { mailEnabled, resendEnabled } from "./provider";
 import { readdir, statfs, lstat } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { one, migrationsCurrent, sql } from "./db";
@@ -57,7 +58,7 @@ export async function doctor() {
       port > 0 &&
       port <= 65535 &&
       /^(0|1)$/.test(process.env.TRUST_PROXY || "0") &&
-      !!process.env.SMTP_FROM
+      (resendEnabled() ? mailEnabled() : !!process.env.SMTP_FROM)
     );
   });
   await probe("Roll pattern and example", async () => {
@@ -82,7 +83,8 @@ export async function doctor() {
   });
   await probe("Database", async () => !!(await one(sql`select 1`)));
   await probe("Migrations", migrationsCurrent);
-  await probe("SMTP", async () => !!process.env.SMTP_HOST && (await verifySmtp()));
+  if (resendEnabled()) await probe("Resend settings (configuration only)", async () => mailEnabled());
+  else await probe("SMTP", async () => !!process.env.SMTP_HOST && (await verifySmtp()));
   await probe("Disk space (minimum 100 MiB)", async () => {
     const free = Math.floor(
       Math.min(

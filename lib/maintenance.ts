@@ -1,3 +1,4 @@
+import { databaseMedia } from "./provider";
 import { z } from "zod";
 import { readFile, readdir, lstat, rm, mkdir, access } from "node:fs/promises";
 import { join } from "node:path";
@@ -23,6 +24,17 @@ export async function purge(days = 180, dry = false) {
 export async function cleanup(dry = false, repair = false) {
   return atomic(async () => {
     await lock("files");
+    if (databaseMedia()) {
+      check(!repair, "Filesystem thumbnail repair is unavailable for database media.");
+      const unused = sql`not exists (select 1 from records r where m.name in (r.d->>'photo',r.d->>'thumb',r.d->>'pdf'))`;
+      return (
+        await rows(
+          dry
+            ? sql`select name from media_files m where ${unused}`
+            : sql`delete from media_files m where ${unused} returning name`,
+        )
+      ).length;
+    }
     await mkdir(root(), { recursive: true });
     check(!(await lstat(root())).isSymbolicLink());
     const names = new Set<string>();

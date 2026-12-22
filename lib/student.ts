@@ -1,3 +1,4 @@
+import { mailEnabled } from "./provider";
 import { privacyRequests } from "./consent";
 import { z } from "zod";
 import { sql, rows, one, get, add, list, lock, update, type Data, type Student, type Item } from "./db";
@@ -197,7 +198,7 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
     const scope = text(150).parse(fields.scope);
     const to = (await settings()).contact.email;
     check(
-      to && process.env.SMTP_HOST,
+      to && mailEnabled(),
       "Contact the professor in charge. Online privacy requests are unavailable.",
       503,
     );

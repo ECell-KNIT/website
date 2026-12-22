@@ -1,3 +1,4 @@
+import { mailEnabled } from "../../lib/provider";
 import { privacyRequests } from "../../lib/consent";
 import { publicPage } from "../../lib/public-cache";
 import { Enhance } from "../enhance";
@@ -148,7 +149,7 @@ export default async function Page({ params, searchParams }: Props) {
         <section className="privacy-copy">
           <p>{site.privacy.notice}</p>
           <h2>Privacy requests</h2>
-          {v.student && site.contact.email && process.env.SMTP_HOST && (
+          {v.student && site.contact.email && mailEnabled() && (
             <>
               {q.queued === "1" && (
                 <p role="status">Request queued for council review. This does not confirm completion.</p>

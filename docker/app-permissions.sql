@@ -41,6 +41,9 @@ TO ecell_app;
 REVOKE ALL PRIVILEGES ON TABLE public.consent_events FROM ecell_app;
 GRANT SELECT, INSERT, DELETE ON public.consent_events TO ecell_app;
 
+REVOKE ALL PRIVILEGES ON public.media_files FROM ecell_app;
+GRANT SELECT, INSERT, DELETE ON public.media_files TO ecell_app;
+
 -- Activity logging.
 GRANT SELECT, INSERT
 ON public.activity TO ecell_app;

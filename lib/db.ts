@@ -1,3 +1,4 @@
+import { functionsMode } from "./provider";
 import { logFailure } from "./log";
 import { validateRecord } from "./schema";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -43,7 +44,7 @@ export type Admin = {
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 4000,
-  max: 12,
+  max: functionsMode() ? 4 : 12,
 });
 pool.on("error", () => logFailure("db_connection_lost"));
 const db = drizzle(pool);

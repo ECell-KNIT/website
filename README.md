@@ -126,6 +126,8 @@ npm run build && npm start
 
 Open [the site](http://127.0.0.1:3000) or [the panel](http://127.0.0.1:3000/admin). Use the custom server for the security headers and signed forms. Never commit .env. See [local setup](docs/OPERATIONS.md#local-setup) for database creation.
 
+For native Next.js Functions and Resend, see [Vercel setup](docs/VERCEL.md).
+
 ## Configuration
 
 | Variable | Meaning and default |

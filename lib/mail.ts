@@ -1,3 +1,4 @@
+import { mailEnabled } from "./provider";
 import { rows, sql } from "./db";
 import { seal, origin, sign } from "./core";
 export type Letter = {
@@ -14,7 +15,7 @@ export async function mail(
   body: string,
   extra: Partial<Pick<Letter, "ticket" | "subscriber" | "unsubscribe">> = {},
 ) {
-  if (!process.env.SMTP_HOST || !to) return;
+  if (!mailEnabled() || !to) return;
   const payload = seal(JSON.stringify({ to, subject: "E-Cell KNIT | " + subject, body, ...extra }));
   await rows(
     sql`insert into jobs(category,payload) values(${extra.subscriber ? "Newsletter" : subject},${payload})`,

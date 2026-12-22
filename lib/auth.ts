@@ -118,7 +118,8 @@ export async function login(
     to,
     cookie: await session(sessionId, kind, id),
   });
-  if (action === "logout") return next("/", "logout");
+  if (action === "logout")
+    return next(identity.student && fields.destination === "council" ? "/admin" : "/", "logout");
   if (action === "password" || action === "otp") {
     const pending = action === "otp";
     const name = pending

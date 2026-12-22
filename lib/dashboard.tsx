@@ -411,13 +411,17 @@ export async function dashboard(v: View) {
                 ? "Visible"
                 : "Private"}
         </a>
-        <Form v={v} op="logout" button="Sign out" />
       </div>
-      {!u.alumni && (
-        <a className="btn" href="/dashboard/pitch">
-          Submit a startup
-        </a>
-      )}
+      <div className="inline account-actions">
+        {!u.alumni && (
+          <a className="btn" href="/dashboard/pitch">
+            Submit a startup
+          </a>
+        )}
+        <Form v={v} op="logout">
+          <button type="submit" className="btn outline">Sign out</button>
+        </Form>
+      </div>
       {await group("pitches", "My startups")}
       {await group("applications", "My applications")}
       {waiting.map((m) => (

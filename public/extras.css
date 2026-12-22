@@ -84,7 +84,28 @@ button:not([class]):hover{border-color:var(--y)}
 .form-wrap form,.narrow form{margin-bottom:20px}
 video,.cover{max-width:100%;max-height:440px;object-fit:contain}
 .story{max-width:72ch;font-size:18px}
-.story a,.inline a,.dashboard a{color:var(--y);text-decoration:underline}
+.story a:not(.btn),.inline a:not(.btn),.dashboard a:not(.btn){color:var(--y);text-decoration:underline}
+.consent { display: grid; gap: 12px; }
+.consent > a { justify-self: start; text-underline-offset: 3px; }
+.check-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  line-height: 1.5;
+  padding-block: 4px;
+  cursor: pointer;
+}
+.check-row input[type=checkbox] {
+  margin: calc(.75em - 10px) 0 0;
+  padding: 0;
+  cursor: pointer;
+}
+.check-row > span { color: inherit; overflow-wrap: anywhere; }
+.dashboard .account-actions { margin-block: 22px 36px; }
+.dashboard .account-actions form { margin: 0; }
+.account-switch h1 { font-size: clamp(32px, 5vw, 48px); margin-bottom: 20px; }
+.account-switch form { margin: 20px 0; }
 .story pre{overflow:auto}
 .story p{white-space:normal}
 .dashboard article,.directory{margin-bottom:18px}

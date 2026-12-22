@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile, rename, writeFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { deliver } from "../lib/delivery";
+import { deliverSmtp as deliver } from "../lib/delivery";
 import { email } from "../lib/core";
 import { driveFresh, notification, serviceFailures } from "../lib/monitor";
 

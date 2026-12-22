@@ -84,6 +84,17 @@ jobs:
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS "$ORIGIN/healthz"
           npm run e2e
 
+      - name: Test native Next.js functions against the disposable database
+        env:
+          KNIT_FUNCTIONS: "1"
+          ORIGIN: http://127.0.0.1:3100
+        run: |
+          node_modules/.bin/next start -H 127.0.0.1 -p 3100 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS "$ORIGIN/healthz"
+          npm run e2e
+
       - name: Audit dependencies
         run: npm audit
 

@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.env*
+private
+backups
+test-results
+playwright-report
+*.tsbuildinfo
+*.knit
+# Backup encryption keys and private archives
+*.key
+secrets/
+docs/screenshots/
+
+.monitor/

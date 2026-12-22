@@ -1,3 +1,4 @@
+import { mailEnabled } from "./provider";
 import { randomInt } from "node:crypto";
 import { currentStudent, eligible, parseKnitEmail, parseRoll } from "./identity";
 import { sql, one, rows, lock, type Admin, type Student } from "./db";
@@ -167,7 +168,7 @@ export async function login(
   const recipient = address.data;
   if (action === "magic") {
     const code = phoneCode();
-    if ((await codeBudget(recipient, ip, false)) && eligible(recipient) && process.env.SMTP_HOST) {
+    if ((await codeBudget(recipient, ip, false)) && eligible(recipient) && mailEnabled()) {
       await rows(
         sql`insert into challenges values(${recipient},${sign(recipient + ":" + code)},now()+interval '15 minutes')`,
       );

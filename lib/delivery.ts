@@ -1,3 +1,6 @@
+import { resendEnabled } from "./provider";
+import { sendResend } from "./resend";
+import { setTimeout as pause } from "node:timers/promises";
 import { logFailure } from "./log";
 import nodemailer from "nodemailer";
 import QRCode from "qrcode";
@@ -21,7 +24,11 @@ const smtp = nodemailer.createTransport({
 });
 // Probe the same TLS and authentication settings as the worker, without sending mail.
 export const verifySmtp = () => smtp.verify();
-export async function deliver(l: Letter) {
+export async function deliver(l: Letter, job?: string) {
+  if (resendEnabled()) return sendResend(l, job);
+  return deliverSmtp(l);
+}
+export async function deliverSmtp(l: Letter) {
   await smtp.sendMail({
     from: process.env.SMTP_FROM,
     to: l.to,
@@ -52,7 +59,7 @@ export async function work(send = deliver) {
     failure=case when attempts>=6 then 'Delivery attempts exhausted.' else failure end,
     attempts=case when attempts>=6 then attempts else attempts+1 end,
     available=now()+interval '3 minutes'
- where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by available,id for update skip locked limit 1) returning *`);
+ where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by case category when 'Student sign-in' then 0 when 'Newsletter' then 2 else 1 end,available,id for update skip locked limit 1) returning *`);
   if (!j) return false;
   if (j.state === "Failed") {
     logFailure("delivery_exhausted");
@@ -70,20 +77,31 @@ export async function work(send = deliver) {
       !(await attempt("newsletter-sends", limit("NEWS_PER_MINUTE", 30), 60))
     ) {
       await rows(
-        sql`update jobs set state='Queued',attempts=attempts-1,available=now()+interval '60 seconds' where id=${j.id}`,
+        sql`update jobs set state='Queued',attempts=attempts-1,available=now()+interval '60 seconds' where id=${j.id} and state='Sending' and attempts=${j.attempts}`,
       );
       return true;
     }
-    if (!cancelled) await send(l);
+    if (!cancelled) await send(l, String(j.id) + ":" + j.payload);
     await rows(
-      sql`update jobs set state=${cancelled ? "Skipped" : "Sent"},payload=null,failure=null where id=${j.id}`,
+      sql`update jobs set state=${cancelled ? "Skipped" : "Sent"},payload=null,failure=null where id=${j.id} and state='Sending' and attempts=${j.attempts}`,
     );
   } catch {
     const failed = j.attempts >= 6;
     if (failed) logFailure("delivery_exhausted");
     await rows(
-      sql`update jobs set state=${failed ? "Failed" : "Queued"},failure='Delivery failed. Check mail settings.',available=now()+${15 * 2 ** j.attempts}*interval '1 second' where id=${j.id}`,
+      sql`update jobs set state=${failed ? "Failed" : "Queued"},failure='Delivery failed. Check mail settings.',available=now()+${15 * 2 ** j.attempts}*interval '1 second' where id=${j.id} and state='Sending' and attempts=${j.attempts}`,
     );
   }
   return true;
+}
+
+// Claim only a bounded number of jobs. A scheduled pass retries abandoned leases.
+export async function drain(max = 8) {
+  const until = Date.now() + 20000;
+  let count = 0;
+  while (count < max && Date.now() < until && (await work())) {
+    count++;
+    if (resendEnabled() && count < max) await pause(550);
+  }
+  return count;
 }

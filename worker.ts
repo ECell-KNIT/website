@@ -1,3 +1,4 @@
+import { mailEnabled } from "./lib/provider";
 import { logFailure } from "./lib/log";
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeFile } from "node:fs/promises";
@@ -15,7 +16,7 @@ const heartbeat = process.env.WORKER_HEARTBEAT;
 let nextBeat = 0;
 for (;;) {
   try {
-    const busy = process.env.SMTP_HOST && (await work());
+    const busy = mailEnabled() && (await work());
     if (heartbeat && Date.now() >= nextBeat) {
       await guard.query("select 1");
       await writeFile(heartbeat, "ok", { mode: 0o600 });

@@ -1190,3 +1190,23 @@ it("cleans up expired consent records and removes account-linked records on dele
   await rows(sql`delete from students where id=${u.id}`);
   expect(await rows(sql`select purpose from consent_events`)).toHaveLength(0);
 });
+
+it("prioritises sign-in codes over bulk mail and stores images transactionally", async () => {
+  await mail("student@example.org", "Newsletter", "Later");
+  await mail("student@example.org", "Student sign-in", "First");
+  const sent: string[] = [];
+  await work(async (letter) => { sent.push(letter.body); });
+  expect(sent).toEqual(["First"]);
+  const { store } = await import("../lib/media");
+  vi.stubEnv("MEDIA_STORAGE","postgres");
+  try {
+    const name = await store(Buffer.from("demo"));
+    const url = "https://example.org/images/"+name;
+    expect((await serve(new Request(url),name,"")).status).toBe(404);
+    const item = await add("people",{name:"Faculty",group:"Professor in charge",post:"Head",photo:name,published:"yes"});
+    expect(await (await serve(new Request(url),name,"")).text()).toBe("demo");
+    expect(await cleanup(true)).toBe(0);
+    await rows(sql`delete from records where id=${item.id}`);
+    expect(await cleanup()).toBe(1);
+  } finally { vi.unstubAllEnvs(); }
+});

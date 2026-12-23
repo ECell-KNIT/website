@@ -30,7 +30,15 @@ export const blurbs: Data = {
     "Learn how E-Cell KNIT handles submissions, how long records are kept and how to request deletion.",
 };
 export function studentPrompt(v: View) {
-  if (!v.student) return <p>Use Sign in in the main menu to continue with your student account.</p>;
+  if (!v.student)
+    return (
+      <p>
+        <a className="textlink" href="/signin">
+          Sign in
+        </a>{" "}
+        to continue with your student account.
+      </p>
+    );
   if (v.student.alumni) return <p>{alumniMessage}</p>;
   if (!v.student.roll || !v.student.name)
     return (

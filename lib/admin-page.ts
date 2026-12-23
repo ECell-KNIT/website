@@ -4,6 +4,8 @@ import { ordered } from "./catalog";
 
 // Match catalog.state using the same IST minute throughout this page.
 function statusFor(kind: string, now: string) {
+  if (kind === "resources")
+    return sql`case when d ? 'pendingPdf' then 'Awaiting PDF scan' when d ? 'rejectedPdf' then 'PDF rejected' when d->>'published'='yes' then 'Published' else 'Draft' end`;
   if (kind === "rounds")
     return sql`case when d->>'state'<>'Active' then d->>'state' when d->>'starts'>${now} then 'Scheduled' when d->>'ends'<=${now} then 'Closed' else 'Open' end`;
   if (kind === "announcements")

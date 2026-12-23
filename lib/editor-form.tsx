@@ -1,3 +1,4 @@
+import { functionsMode, queuedPdf } from "./provider";
 import { can } from "./auth";
 import {
   inbox,
@@ -122,6 +123,8 @@ function facts(item: Item, editing: boolean) {
   );
 }
 function Upload({ gallery = false, pdf = false }) {
+  if (pdf && functionsMode() && !process.env.CLAMAV_HOST?.trim() && !queuedPdf())
+    return <p>PDF scanning is offline. Use an HTTPS resource link instead.</p>;
   return (
     <label>
       {gallery ? "Add gallery photo" : pdf ? "Resource PDF" : "Image"}
@@ -130,7 +133,13 @@ function Upload({ gallery = false, pdf = false }) {
         type="file"
         accept={pdf ? "application/pdf" : "image/jpeg,image/png,image/webp"}
       />
-      <small>Up to 5 MB{!pdf && " · JPEG, PNG or WebP · 16 megapixels"}</small>
+      {pdf && queuedPdf() ? (
+        <small>Up to 4 MB. Public resources only. GitHub Actions temporarily processes the file.
+          Uploading saves a private draft, including when replacing a published PDF.
+          Reload after scanning, then review and publish.</small>
+      ) : (
+        <small>Up to 5 MB{!pdf && " · JPEG, PNG or WebP · 16 megapixels"}</small>
+      )}
     </label>
   );
 }
@@ -238,7 +247,9 @@ export async function editor(v: View, k: string, item?: Item) {
             <fieldset>
               {item && image(item, "Current image")}
               {d.pdf && <a href={"/images/" + d.pdf}>Current PDF</a>}
-              {(d.photo || d.pdf) && box("clear", "Remove current file")}
+              {d.pendingPdf && <p>Download and publication are disabled until scanning finishes.</p>}
+              {d.rejectedPdf && <p>The PDF was removed. Choose a different PDF or enter a link.</p>}
+              {(d.photo || d.pdf || d.pendingPdf) && box("clear", "Remove current file")}
               <Upload pdf={k === "resources"} />
             </fieldset>
           )}

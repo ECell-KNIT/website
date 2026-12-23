@@ -298,6 +298,8 @@ export const version = (round: Item) =>
 // Resolve time-based labels from stored intent using half-open IST windows.
 export function state(item: Item, now = local()) {
   const data = item.d;
+  if (item.kind === "resources" && data.pendingPdf) return "Awaiting PDF scan";
+  if (item.kind === "resources" && data.rejectedPdf) return "PDF rejected";
   if (item.kind === "rounds") {
     if (data.state !== "Active") return data.state;
     return now < data.starts ? "Scheduled" : now >= data.ends ? "Closed" : "Open";

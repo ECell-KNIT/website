@@ -204,7 +204,13 @@ export const schemas: Record<string, z.ZodType> = {
       pdf: string.regex(/^[0-9a-f]{32}\.pdf$/).optional(),
       published,
     })
-    .refine((resource) => !!(resource.pdf || resource.link)),
+    .extend({
+      pendingPdf: string.regex(/^[0-9a-f]{32}[.]pdf$/).optional(),
+      rejectedPdf: z.literal("yes").optional(),
+    })
+    .refine((r) => r.pendingPdf || r.rejectedPdf
+      ? !(r.pendingPdf && r.rejectedPdf) && !r.pdf && r.published !== "yes"
+      : !!(r.pdf || r.link)),
   posts: z.strictObject({
     title: required,
     slug,

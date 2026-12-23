@@ -14,3 +14,4 @@ next-env.d.ts
 secrets/
 .monitor/
 .neon
+.vercel

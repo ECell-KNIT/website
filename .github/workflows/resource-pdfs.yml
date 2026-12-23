@@ -1,15 +1,18 @@
 name: Scan resource PDFs
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/resource-pdfs.yml'
   workflow_dispatch:
   schedule:
     - cron: "7,22,37,52 * * * *"
 permissions: {}
 concurrency:
-  group: resource-pdfs
+  group: resource-pdfs-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 jobs:
   scan:
-    if: github.ref == 'refs/heads/main' && vars.PDF_SCAN_ENABLED == '1'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && vars.PDF_SCAN_ENABLED == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -17,23 +20,32 @@ jobs:
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
-          TOKEN: ${{ secrets.PDF_SCAN_SECRET }}
+          TOKEN: ${{ github.event_name != 'pull_request' && secrets.PDF_SCAN_SECRET || '' }}
         run: |
           set -euo pipefail
           umask 077
-          [[ "$TOKEN" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EVENT" == pull_request || "$TOKEN" =~ ^[a-f0-9]{64}$ ]]
           url=https://ecell-knit.vercel.app/api/pdf-scan
           dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
+          db=
+          cleanup() {
+            rm -rf "$dir"
+            if [[ -n "$db" ]]; then docker volume rm "$db" >/dev/null || true; fi
+          }
+          trap cleanup EXIT
           request() {
             curl -sS --proto '=https' --max-time 50 --connect-timeout 10 --max-filesize 4100000 \
               -H "Authorization: Bearer $TOKEN" -w '%{http_code}' "$@" "$url"
           }
           for round in 1 2 3; do
-            status=$(request -D "$dir/headers" -o "$dir/input.pdf")
+            if [[ "$EVENT" == pull_request ]]; then
+              status=204
+            else
+              status=$(request -D "$dir/headers" -o "$dir/input.pdf")
+            fi
             smoke=no
             if [[ "$status" == 204 ]]; then
-              if [[ "$EVENT" != workflow_dispatch || "$round" != 1 ]]; then
+              if [[ "$EVENT" == schedule || "$round" != 1 ]]; then
                 echo "Queue empty."
                 exit 0
               fi
@@ -46,13 +58,33 @@ jobs:
               [[ "$name" =~ ^[a-f0-9]{32}\.pdf$ ]]
             fi
             hash=$(sha256sum "$dir/input.pdf" | cut -d' ' -f1)
-            if [[ "$round" == 1 ]]; then docker pull -q clamav/clamav:1.5; fi
+            if [[ "$round" == 1 ]]; then
+              docker pull -q clamav/clamav:1.5
+              image=$(docker image inspect --format '{{.Id}}' clamav/clamav:1.5)
+              db=$(docker volume create)
+              mount="type=volume,source=$db,target=/var/lib/clamav"
+              # Seed the volume from the image. Only the updater needs network access.
+              docker run --rm --network none --user 0 --mount "$mount" \
+                --entrypoint /bin/sh "$image" -ec 'chown -R clamav /var/lib/clamav'
+              printf '%s\n' 'DatabaseDirectory /var/lib/clamav' 'DatabaseMirror database.clamav.net' \
+                'MaxAttempts 2' 'ScriptedUpdates yes' > "$dir/freshclam.conf"
+              chmod 0444 "$dir/freshclam.conf"
+              if ! timeout 120 docker run --rm --user clamav --cap-drop ALL \
+                --security-opt no-new-privileges --mount "$mount" \
+                --mount "type=bind,source=$dir/freshclam.conf,target=/update.conf,readonly" \
+                --entrypoint freshclam "$image" --config-file=/update.conf --stdout; then
+                echo "::warning::Update failed. Scanner still requires signatures at most four days old."
+              fi
+            fi
+            # The parent directory stays private. Allow the container's clamav user to read the mount.
+            chmod 0444 "$dir/input.pdf"
             result=0
             timeout 150 docker run --rm --network none --read-only --cap-drop ALL \
-              --security-opt no-new-privileges --memory 3g --pids-limit 64 --user "$(id -u):$(id -g)" \
+              --security-opt no-new-privileges --memory 3g --pids-limit 64 --user clamav \
               --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777 \
+              --mount "$mount,readonly" \
               --mount "type=bind,source=$dir/input.pdf,target=/input.pdf,readonly" \
-              --entrypoint clamscan clamav/clamav:1.5 --fail-if-cvd-older-than=4 \
+              --entrypoint clamscan "$image" --database=/var/lib/clamav --fail-if-cvd-older-than=4 \
               --scan-pdf=yes --alert-exceeds-max=yes --alert-encrypted=yes \
               --no-summary /input.pdf >"$dir/report" 2>&1 || result=$?
             if [[ "$result" == 0 ]] && grep -Fxq '/input.pdf: OK' "$dir/report"; then
@@ -60,7 +92,15 @@ jobs:
             elif [[ "$result" == 1 ]] && grep -Eq '^/input\.pdf: .+ FOUND$' "$dir/report"; then
               verdict=reject
             else
-              echo "::error::Scanner unavailable or inconclusive (exit $result). No verdict applied."
+              reason=inconclusive
+              if grep -Eiq 'older than|too old|outdated' "$dir/report"; then reason="stale signatures"
+              elif grep -Eiq 'permission denied|access denied' "$dir/report"; then reason="access denied"
+              elif grep -Eiq 'database|cvd|cld' "$dir/report"; then reason="signature database error"
+              elif [[ "$result" == 124 ]]; then reason=timeout
+              fi
+              # Only the embedded test document may emit detailed diagnostics.
+              if [[ "$smoke" == yes ]]; then head -c 1500 "$dir/report"; fi
+              echo "::error::Scanner $reason (exit $result). No verdict applied."
               exit 1
             fi
             if [[ "$smoke" == yes ]]; then
@@ -68,6 +108,7 @@ jobs:
               echo "PASS: scanner accepted the blank test PDF."
               exit 0
             fi
+            rm -f "$dir/input.pdf"
             status=$(request -o /dev/null --data 'done' -H "X-Scan-File: $name" \
               -H "X-Scan-Result: $verdict" -H "X-Scan-Sha256: $hash")
             [[ "$status" == 204 || "$status" == 409 ]]

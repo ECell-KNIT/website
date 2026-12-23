@@ -58,6 +58,19 @@
       for (const btn of form.querySelectorAll("button[type=submit]")) btn.disabled = false;
     });
   }
+  for (const panel of document.querySelectorAll("[data-new-category]")) {
+    const select = panel.form.elements.namedItem("category");
+    const input = panel.querySelector('[name="categoryName"]');
+    const sync = () => {
+      const creating = select.value === "new";
+      panel.hidden = panel.disabled = !creating;
+      input.required = creating;
+      input.setAttribute("aria-required", String(creating));
+    };
+    select.addEventListener("change", sync);
+    window.addEventListener("pageshow", sync);
+    sync();
+  }
   for (const group of document.querySelectorAll("[data-controller]")) {
     const control = group.querySelector('[name="' + group.dataset.controller + '"]');
     if (!control) continue;

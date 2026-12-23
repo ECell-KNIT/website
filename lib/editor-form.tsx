@@ -158,6 +158,7 @@ export async function editor(v: View, k: string, item?: Item) {
   const action = (name: string, button: string, danger = false) => (
     <Form v={v} op={"admin:" + name + ":" + suffix} button={button} danger={danger} />
   );
+  const addCategory = k === "resources" && can(a, "categories", "create");
   const fields = await Promise.all(
     (catalog[k] || []).map(async ([name, label, spec = "text", max, help, condition]) => {
       const type = typeof spec === "string" ? spec.replace("?", "") : "select";
@@ -183,6 +184,10 @@ export async function editor(v: View, k: string, item?: Item) {
             </fieldset>
           );
         options = Object.fromEntries(choices.map((c) => [c.id, labelOf(c)]));
+        if (type === "categories") {
+          if (addCategory) options.new = "+ Add Category";
+          else if (!choices.length) help = "Ask a category editor to publish a category first.";
+        }
       }
       return (
         <div key={name} data-condition={condition}>
@@ -196,6 +201,14 @@ export async function editor(v: View, k: string, item?: Item) {
             options={options}
             help={help}
           />
+          {name === "category" && addCategory && (
+            <fieldset data-new-category="">
+              <legend>For + Add Category only</legend>
+              <Field name="categoryName" label="New category name" max={120} required={false} />
+              {box("publishCategory", "Publish this category with permission")}
+              <small>Without this permission the category stays a draft. Only published categories appear on the Resources page.</small>
+            </fieldset>
+          )}
         </div>
       );
     }),

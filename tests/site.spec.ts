@@ -349,6 +349,21 @@ test("pending session excluded, council editors and CSV", async ({ page }) => {
     await expect(page.locator("h1")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   }
+  await page.goto("/admin/resources/new");
+  const categoryName = page.locator('[name="categoryName"]');
+  await expect(categoryName).toBeHidden();
+  await page.selectOption('[name="category"]', "new");
+  await expect(categoryName).toBeVisible();
+  await categoryName.fill("Student toolkit");
+  await page.fill('[name="title"]', "Sample toolkit");
+  await page.selectOption('[name="type"]', "Other");
+  await page.fill('[name="link"]', "https://example.org/toolkit");
+  await page.locator(".editor button[type=submit]").click();
+  await expect(page.locator("main")).toContainText("Sample toolkit");
+  const saved = await one<{published: string}>(sql`select c.d->>'published' as published from records r
+    join records c on c.id=r.parent where r.kind='resources' and r.d->>'title'='Sample toolkit'
+    and c.kind='categories' and c.d->>'name'='Student toolkit'`);
+  expect(saved?.published).toBe("");
   await page.goto("/admin/people/new");
   await page.selectOption("[name=group]", "Professor in charge");
   await expect(page.locator("[name=graduation]")).toBeHidden();

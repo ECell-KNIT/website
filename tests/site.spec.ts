@@ -403,6 +403,33 @@ test("health, metadata, unauthorised and missing routes", async ({ request }) =>
   expect((await request.get("/connect", { maxRedirects: 0 })).status()).toBe(307);
   expect((await request.delete("/ideas")).status()).toBe(405);
 });
+test("More dismisses outside and mentors link to sign-in", async ({ page }) => {
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/mentors");
+    await page.locator(".menu-ready").waitFor();
+    if (width === 360) await page.locator("button.menu").click();
+    const summary = page.locator("#nav .more summary");
+    const more = page.locator("#nav .more");
+    await summary.click();
+    await expect(more).toHaveAttribute("open", "");
+    await page.locator("header .bar").click({ position: { x: 2, y: 2 } });
+    await expect(more).not.toHaveAttribute("open", "");
+    await summary.click();
+    await page.keyboard.press("Tab");
+    await expect(more.locator("a").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeFocused();
+    await expect(more).not.toHaveAttribute("open", "");
+    await summary.click();
+    const link = page.getByRole("main").getByRole("link", { name: "Sign in", exact: true });
+    await link.focus();
+    await expect(more).not.toHaveAttribute("open", "");
+    if (width === 360) await page.locator("button.menu").click();
+    await link.click();
+    await expect(page).toHaveURL(/\/signin$/);
+  }
+});
 test("desktop visual shell and unique public navigation", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   for (const url of [
@@ -423,7 +450,13 @@ test("desktop visual shell and unique public navigation", async ({ page }) => {
       .locator("header a[href], main a[href]")
       .evaluateAll((els) => els.map((e) => e.getAttribute("href")));
     const duplicates = links.filter((s, i) => links.indexOf(s) !== i);
-    expect(duplicates).toEqual(url === "/" ? ["/events", "/mentors", "/resources", "/startups"] : []);
+    const expected = url === "/" ? ["/events", "/mentors", "/resources", "/startups"] : [];
+    if (
+      url === "/mentors" ||
+      (url === "/recruitment" && (await page.locator('main a[href="/signin"]').count()))
+    )
+      expected.push("/signin");
+    expect(duplicates).toEqual(expected);
     if (url === "/") {
       await expect(page.locator(".launch-card")).toHaveCount(4);
       await expect(page.locator('#founders a[href="/connect"]')).toBeVisible();

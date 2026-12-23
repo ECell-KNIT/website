@@ -2,6 +2,12 @@
   const nav = document.getElementById("nav"),
     menu = document.querySelector(".menu");
   if (menu) {
+    const more = nav.querySelector("details.more");
+    const dismissMore = (event) => {
+      if (more.open && !more.contains(event.target)) more.open = false;
+    };
+    document.addEventListener("click", dismissMore);
+    document.addEventListener("focusin", dismissMore);
     const toggle = (open) => {
       menu.setAttribute("aria-expanded", String(open));
       menu.textContent = open ? "Close ×" : "Menu";
@@ -11,7 +17,6 @@
     menu.parentElement.classList.add("menu-ready");
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      const more = nav.querySelector("details");
       if (more.open) {
         more.open = false;
         more.querySelector("summary").focus();

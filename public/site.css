@@ -60,6 +60,10 @@ small,
 .notice {
   color: var(--y);
 }
+p a.textlink[href="/signin"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .skip {
   position: absolute;
   top: -100px;

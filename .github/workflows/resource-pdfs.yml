@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/resource-pdfs.yml'
+  workflow_run:
+    workflows: ["Retry queued mail", "Public availability"]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
   schedule:
     - cron: "7,22,37,52 * * * *"
@@ -12,7 +16,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   scan:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && vars.PDF_SCAN_ENABLED == '1'
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/main' && vars.PDF_SCAN_ENABLED == '1' &&
+       (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'schedule' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -45,7 +54,7 @@ jobs:
             fi
             smoke=no
             if [[ "$status" == 204 ]]; then
-              if [[ "$EVENT" == schedule || "$round" != 1 ]]; then
+              if [[ "$EVENT" == schedule || "$EVENT" == workflow_run || "$round" != 1 ]]; then
                 echo "Queue empty."
                 exit 0
               fi

@@ -329,6 +329,22 @@ export async function manage(
     return { to };
   }
   check(action === "save" && Object.hasOwn(catalog, kind) && (!inbox.includes(kind) || item));
+  if (kind === "resources" && fields.category === "new") {
+    check(can(admin, "categories", "create"));
+    const category = validate("categories", {
+      name: fields.categoryName || "",
+      published: fields.publishCategory || "",
+    }, []);
+    await lock("resource-category-name");
+    check(
+      !(await one(sql`select id from records where kind='categories'
+        and lower(trim(d->>'name'))=lower(trim(${category.name})) limit 1`)),
+      "This category already exists. Select it from the list.",
+      400,
+    );
+    // The submit transaction rolls this back if the resource or upload fails.
+    fields = { ...fields, category: (await add("categories", category)).id };
+  }
   const data = validate(kind, fields, branches(await settings()));
   let parent = item?.parent ?? null;
   if (kind === "rounds") {

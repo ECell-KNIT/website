@@ -27,7 +27,7 @@ export function proxy(req: NextRequest) {
     return deny(403);
   if (!["GET", "HEAD", "POST"].includes(req.method)) return deny(405);
   if (req.method === "POST") {
-    if (!["/submit", "/unsubscribe", "/api/outbox"].includes(path)) return deny(405);
+    if (!["/submit", "/unsubscribe", "/api/outbox", "/api/pdf-scan"].includes(path)) return deny(405);
     const length = req.headers.get("content-length");
     if (path !== "/api/outbox" && (!length || !/^\d+$/.test(length) || Number(length) > 4400000))
       return deny(413);
@@ -41,7 +41,7 @@ export function proxy(req: NextRequest) {
   const seed =
     !asset &&
     req.method === "GET" &&
-    !["/healthz", "/api/outbox"].includes(path) &&
+    !["/healthz", "/api/outbox", "/api/pdf-scan"].includes(path) &&
     !/^[\w-]{43}$/.test(req.cookies.get("seed")?.value ?? "")
       ? token()
       : "";

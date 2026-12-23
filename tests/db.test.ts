@@ -1210,3 +1210,66 @@ it("prioritises sign-in codes over bulk mail and stores images transactionally",
     expect(await cleanup()).toBe(1);
   } finally { vi.unstubAllEnvs(); }
 });
+
+it("keeps queued PDFs private, binds each verdict to its bytes and requires manual publication", async () => {
+  const { GET, POST } = await import("../app/api/pdf-scan/route");
+  const { createHash } = await import("node:crypto");
+  const user = await admin();
+  const category = (await add("categories", { name: "Guides", published: "yes" })).id;
+  const fields = { title: "Guide", type: "Other", category, published: "yes" };
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const bytes = new Uint8Array(await doc.save());
+  const form = new FormData();
+  form.set("asset", new File([bytes], "private.pdf", { type: "application/pdf" }));
+  const url = "https://example.org/api/pdf-scan";
+  const secret = randomBytes(32).toString("hex");
+  const authorization = "Bearer " + secret;
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  vi.stubEnv("CLAMAV_HOST", "");
+  vi.stubEnv("KNIT_FUNCTIONS", "1");
+  vi.stubEnv("PDF_SCAN_SECRET", secret);
+  try {
+    expect((await GET(new Request(url))).status).toBe(404);
+    expect((await POST(new Request(url))).status).toBe(404);
+    const fetchNext = () => GET(new Request(url, { headers: { authorization } }));
+    const decide = (name: string, result: string, digest = hash) =>
+      POST(new Request(url, { method: "POST", headers: {
+        authorization, "x-scan-file": name, "x-scan-result": result, "x-scan-sha256": digest,
+      }}));
+    const save = (key: string, revision: string, f: FormData) => atomic(() =>
+      manage(user, ["admin", "save", "resources", key, revision], fields, f));
+    await save("new", "", form);
+    const [first] = await list("resources");
+    const name = first.d.pendingPdf;
+    expect(first.d.published).toBe("");
+    expect(first.d.pdf).toBeUndefined();
+    expect((await serve(new Request(url), name, "")).status).toBe(404);
+    await cleanup();
+    const next = await fetchNext();
+    expect(next.headers.get("x-scan-file")).toBe(name);
+    expect(Buffer.from(await next.arrayBuffer()).equals(bytes)).toBe(true);
+    await expect(save(first.id, String(first.revision), new FormData())).rejects.toMatchObject({ status: 409 });
+    expect((await decide(name, "clean", "0".repeat(64))).status).toBe(409);
+    expect((await decide(name, "error")).status).toBe(400);
+    await save(first.id, String(first.revision), form);
+    expect((await decide(name, "clean")).status).toBe(409);
+    const replaced = (await fetchNext()).headers.get("x-scan-file")!;
+    expect((await decide(replaced, "reject")).status).toBe(204);
+    expect(await one(sql`select name from media_files where name=${replaced}`)).toBeUndefined();
+    const rejected = (await get("resources", first.id))!;
+    expect(rejected.d.rejectedPdf).toBe("yes");
+    await save(first.id, String(rejected.revision), form);
+    const clean = (await fetchNext()).headers.get("x-scan-file")!;
+    expect((await decide(clean, "clean")).status).toBe(204);
+    expect((await decide(clean, "clean")).status).toBe(409);
+    expect((await fetchNext()).status).toBe(204);
+    const draft = (await get("resources", first.id))!;
+    expect(draft.d.pdf).toBe(clean);
+    expect((await serve(new Request(url), clean, "")).status).toBe(404);
+    await save(first.id, String(draft.revision), new FormData());
+    expect((await serve(new Request(url), clean, "")).status).toBe(200);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

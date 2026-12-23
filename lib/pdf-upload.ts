@@ -40,7 +40,7 @@ export function scanPdf(bytes: Buffer, host: string, port = 3310, timeout = 1500
   });
 }
 
-export async function validatePdf(f: File) {
+export async function pdfEnvelope(f: File) {
   check(f.size <= 5242880 && f.type === "application/pdf", "Use a PDF up to 5 MB.", 400);
   const b = Buffer.from(await f.arrayBuffer());
   check(
@@ -48,15 +48,24 @@ export async function validatePdf(f: File) {
     "Use a PDF up to 5 MB.",
     400,
   );
+  return b;
+}
+
+export async function validatePdf(f: File) {
+  const b = await pdfEnvelope(f);
   const host = process.env.CLAMAV_HOST?.trim();
   if (host) await scanPdf(b, host);
   else if (process.env.NODE_ENV !== "test" && process.env.NODE_ENV !== "development")
     throw unavailable();
+  await checkReadablePdf(b);
+  return b;
+}
+
+export async function checkReadablePdf(b: Buffer) {
   try {
     const doc = await PDFDocument.load(b, { throwOnInvalidObject: true });
     if (!doc.getPageCount()) throw Error();
   } catch {
     throw new Problem("Use an unencrypted, readable PDF.", 400);
   }
-  return b;
 }

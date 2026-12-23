@@ -26,7 +26,7 @@ export async function cleanup(dry = false, repair = false) {
     await lock("files");
     if (databaseMedia()) {
       check(!repair, "Filesystem thumbnail repair is unavailable for database media.");
-      const unused = sql`not exists (select 1 from records r where m.name in (r.d->>'photo',r.d->>'thumb',r.d->>'pdf'))`;
+      const unused = sql`not exists (select 1 from records r where m.name in (r.d->>'photo',r.d->>'thumb',r.d->>'pdf',r.d->>'pendingPdf'))`;
       return (
         await rows(
           dry

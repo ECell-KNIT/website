@@ -1,3 +1,5 @@
+import { pdfEnvelope } from "./pdf-upload";
+import { queuedPdf } from "./provider";
 import { mailEnabled } from "./provider";
 import { currentStudent } from "./identity";
 import type { Student } from "./db";
@@ -8,7 +10,7 @@ import { sql, rows, one, get, update, add, list, lock, type Item, type Admin, ty
 import { exportRows } from "./admin-page";
 import { inTransaction } from "./db";
 import { mail, queueBroadcast } from "./mail";
-import { photo, file, pdf } from "./media";
+import { photo, file, pdf, store } from "./media";
 import {
   registrationOpen,
   checkInOpen,
@@ -266,6 +268,8 @@ export async function manage(
         409,
       );
     if (kind === "events") await rows(sql`delete from records where kind='gallery'  and parent=${key}`);
+    if (kind === "resources" && item.d.pendingPdf)
+      await rows(sql`delete from media_files where name=${item.d.pendingPdf}`);
     await rows(sql`delete from records where id=${key}`);
     return { to };
   }
@@ -393,7 +397,11 @@ export async function manage(
     const document = kind === "resources";
     const upload = file(form, "asset");
     if (upload) {
-      if (document) data.pdf = await pdf(upload);
+      if (document && queuedPdf()) {
+        check(upload.size <= 4000000, "Select a PDF up to 4 MB.", 413);
+        data.pendingPdf = await store(await pdfEnvelope(upload), "pdf");
+        data.published = "";
+      } else if (document) data.pdf = await pdf(upload);
       else
         Object.assign(
           data,
@@ -402,7 +410,15 @@ export async function manage(
     } else if (!fields.clear && item)
       for (const field of ["photo", "thumb", "pdf"]) if (item.d[field]) data[field] = item.d[field];
     if (document) {
-      check(data.pdf || data.link, "Attach a PDF or enter a link.", 400);
+      if (item?.d.pendingPdf) {
+        if (fields.clear || upload)
+          await rows(sql`delete from media_files where name=${item.d.pendingPdf}`);
+        else {
+          check(!data.published, "Wait for the scan, then reload before publishing.", 409);
+          data.pendingPdf = item.d.pendingPdf;
+        }
+      }
+      check(data.pdf || data.pendingPdf || data.link, "Attach a PDF or enter a link.", 400);
       const category = await get("categories", data.category);
       check(category && (can(admin, "categories") || visible(category)));
       parent = data.category;

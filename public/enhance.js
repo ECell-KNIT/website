@@ -119,7 +119,12 @@
   for (const builder of document.querySelectorAll("[data-report-builder]")) {
     const list = builder.querySelector("[data-report-list]");
     const add = builder.querySelector("[data-report-add]");
-    const template = builder.querySelector("[data-report-template]");
+    // A native <template> can lose its content during React hydration.
+    // Detach a disabled, hidden fieldset's row like the other repeat editors.
+    const source = builder.querySelector("[data-report-template]");
+    const template = source?.firstElementChild;
+    if (!template) continue;
+    source.remove();
     const status = builder.querySelector("[data-report-status]");
     const max = Number(builder.dataset.reportMax);
     const sync = () => {
@@ -139,7 +144,7 @@
     };
     add.addEventListener("click", () => {
       if (list.children.length >= max) return;
-      list.append(template.content.cloneNode(true));
+      list.append(template.cloneNode(true));
       sync();
       list.lastElementChild.querySelector("[name=reportSectionTitle]").focus();
       status.textContent = "Section added.";

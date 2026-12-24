@@ -63,9 +63,9 @@ export function EventReportEditor({ data, retry }: { data: Data; retry?: URLSear
       </div>
       <button type="button" className="btn outline" data-report-add="" disabled>+ Add section</button>
       <small role="status" data-report-status="" aria-live="polite" />
-      <template data-report-template="">
+      <fieldset hidden disabled data-report-template="">
         <SectionRow section={{ title: "", type: "paragraph", body: "" }} />
-      </template>
+      </fieldset>
       <noscript><p>Enable JavaScript to add, remove or reorder sections. You can still edit the existing fields.</p></noscript>
       <Field
         name="reportPublished"

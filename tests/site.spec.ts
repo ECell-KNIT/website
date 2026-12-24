@@ -849,6 +849,7 @@ test("admins can draft and publish structured event reports without exposing dra
     await sections.nth(2).getByRole("button", { name: "Remove section" }).click();
     await expect(sections).toHaveCount(2);
     await page.getByRole("button", { name: "Add section", exact: false }).click();
+    await expect(sections).toHaveCount(3);
     await sections.nth(2).locator('[name="reportSectionTitle"]').fill("Winning teams");
     await sections.nth(2).locator('[name="reportSectionType"]').selectOption("list");
     await sections.nth(2).locator('[name="reportSectionBody"]').fill("Example Team");
@@ -902,6 +903,10 @@ test("admins can draft and publish structured event reports without exposing dra
     await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").sections).toEqual([]);
     await page.goto(path);
     await expect(sections).toHaveCount(0);
+    await page.getByRole("button", { name: "Add section", exact: false }).click();
+    await expect(sections).toHaveCount(1);
+    await expect(sections.first().locator('[name="reportSectionTitle"]')).toHaveValue("");
+    await expect(sections.first().locator('[name="reportSectionBody"]')).toHaveValue("");
   } finally {
     await publicPage.close();
   }

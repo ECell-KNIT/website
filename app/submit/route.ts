@@ -31,6 +31,8 @@ const rates: Record<string, number> = {
   register: 300,
   password: 100,
   otp: 100,
+  admin_email_send: 30,
+  admin_email_verify: 100,
 };
 
 // Rotate browser state after authentication and keep form errors uncached.
@@ -115,7 +117,17 @@ export async function POST(request: Request) {
           sql`insert into consent_events(student,purpose,notice_version) values(${owner},${action},${version})`,
         );
       }
-      if (["password", "otp", "logout", "magic", "redeem"].includes(action))
+      if (
+        [
+          "password",
+          "otp",
+          "admin_email_send",
+          "admin_email_verify",
+          "logout",
+          "magic",
+          "redeem",
+        ].includes(action)
+      )
         return login(action, fields, identity, sessionId, ip);
       if (action === "admin") {
         check(identity.admin);

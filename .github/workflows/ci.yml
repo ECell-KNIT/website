@@ -151,6 +151,11 @@ jobs:
               ) THEN
                 RAISE EXCEPTION 'Unexpected admin privileges';
               END IF;
+              IF has_column_privilege(
+                'ecell_app', 'public.admins', 'email_otp', 'UPDATE'
+              ) THEN
+                RAISE EXCEPTION 'Unexpected email OTP binding privileges';
+              END IF;
             END
             \$\$;"
 

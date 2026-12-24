@@ -300,6 +300,37 @@ test("student code, application edits, registration, PDF, public verification an
   await page.context().clearCookies();
   expect((await page.request.get("/download/" + i.id)).status()).toBe(404);
 });
+test("configured admin can choose email OTP without changing the authenticator flow", async ({
+  page,
+}) => {
+  await rows(sql`update admins set email_otp='alternate@example.org' where username='operator'`);
+  try {
+    await page.goto("/admin/verify/email");
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.fill("[name=username]", "operator");
+    await page.fill("[name=password]", password);
+    await submit(page);
+    await expect(page).toHaveURL(/admin\/verify$/);
+    await page.getByRole("link", { name: "Use email OTP instead" }).click();
+    await expect(page).toHaveURL(/admin\/verify\/email$/);
+    await expect(page.getByText("a…@example.org", { exact: false })).toBeVisible();
+    await expect(page.getByText("alternate@example.org", { exact: false })).toHaveCount(0);
+    await page.getByRole("button", { name: "Send email code" }).click();
+    await expect(page.getByRole("status")).toContainText("Code requested");
+    const job = await one<{ payload: string }>(
+      sql`select payload from jobs where category='Council sign-in' order by id desc limit 1`,
+    );
+    const code = JSON.parse(open(job!.payload)).body.match(/code is (\d{6})/)[1];
+    await page.getByRole("textbox", { name: "Email OTP" }).fill(code);
+    await page.getByRole("button", { name: "Verify", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Overview." })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+  } finally {
+    await rows(sql`update admins set email_otp=null where username='operator'`);
+    await rows(sql`delete from sessions where staff=(select id from admins where username='operator')`);
+  }
+});
+
 test("pending session excluded, council editors and CSV", async ({ page }) => {
   await page.goto("/admin");
   await page.fill("[name=username]", "operator");

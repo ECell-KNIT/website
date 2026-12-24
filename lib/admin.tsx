@@ -1,21 +1,44 @@
-import { can } from "./auth";
+import { adminEmailAddress, can } from "./auth";
 import { sections, ist, local } from "./core";
 import { rows, sql } from "./db";
 import { Form, Field, type View, empty } from "./ui";
 import type { ReactNode } from "react";
 export function credentials(v: View) {
-  const otp = v.path === "/admin/verify" && v.pending;
+  const otp = (v.path === "/admin/verify" || v.path === "/admin/verify/email") && v.pending;
+  const address = adminEmailAddress(v.pending);
+  const emailMode = v.path === "/admin/verify/email" && !!address;
+  const maskedAddress = address && address.slice(0, 1) + "…@" + address.split("@").pop();
   return (
     <section className="wrap inner narrow">
       <div className="label">Council administration</div>
       <h2>{otp ? "Verify sign-in" : "Council sign-in"}</h2>
-      <Form v={v} op={otp ? "otp" : "password"} className="panel" button={otp ? "Verify" : "Continue"}>
+      {emailMode && (
+        <Form v={v} op="admin_email_send" className="panel" button="Send email code">
+          <p>
+            Send a single-use code to {maskedAddress}. Your password verification session expires after
+            five minutes.
+          </p>
+          {v.query.sent === "1" && (
+            <p role="status">Code requested. Check your inbox and spam folder.</p>
+          )}
+        </Form>
+      )}
+      <Form
+        v={v}
+        op={emailMode ? "admin_email_verify" : otp ? "otp" : "password"}
+        className="panel"
+        button={otp ? "Verify" : "Continue"}
+      >
         {otp ? (
           <Field
             name="code"
-            label="Authenticator code"
+            label={emailMode ? "Email OTP" : "Authenticator code"}
             max={6}
-            help="Enter six digits from your authenticator."
+            help={
+              emailMode
+                ? "Enter the six digits sent to your configured email."
+                : "Enter six digits from your authenticator."
+            }
           />
         ) : (
           <>
@@ -24,6 +47,13 @@ export function credentials(v: View) {
           </>
         )}
       </Form>
+      {otp && address && (
+        <p>
+          <a className="textlink" href={emailMode ? "/admin/verify" : "/admin/verify/email"}>
+            {emailMode ? "Use authenticator instead" : "Use email OTP instead"}
+          </a>
+        </p>
+      )}
       {otp && (
         <a className="textlink" href="/admin">
           Start over

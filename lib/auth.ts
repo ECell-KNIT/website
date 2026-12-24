@@ -21,6 +21,20 @@ import { z } from "zod";
 import { mail } from "./mail";
 export type Identity = { admin?: Admin; student?: Student; pending?: Admin };
 
+// Only an enrolled, active account may use its owner-assigned email.
+export function adminEmailAddress(admin?: Admin) {
+  if (!admin?.active || !admin.device || !mailEnabled()) return undefined;
+  const address = email.safeParse(admin.email_otp);
+  return address.success ? address.data : undefined;
+}
+
+// Reuse the expiry/cleanup machinery, but never use the student email namespace.
+// The key contains only the HMAC of a password-authenticated pending session.
+export const adminEmailKey = (sessionToken: string) => "admin-email:" + sessionToken;
+function adminEmailDigest(sessionToken: string, admin: Admin, address: string, code: string) {
+  return sign(JSON.stringify(["admin-email-otp", sessionToken, admin.id, address, code]));
+}
+
 // An explicit section grant overrides the role defaults. Viewing is always required.
 export function can(admin: Admin | undefined, kind: string, permission = "view") {
   if (!admin?.active || !admin.device) return false;
@@ -120,8 +134,10 @@ export async function login(
   });
   if (action === "logout")
     return next(identity.student && fields.destination === "council" ? "/admin" : "/", "logout");
-  if (action === "password" || action === "otp") {
-    const pending = action === "otp";
+  if (["password", "otp", "admin_email_send", "admin_email_verify"].includes(action)) {
+    const pending = action !== "password";
+    const emailMethod = action === "admin_email_send" || action === "admin_email_verify";
+    const verifyPath = emailMethod ? "/admin/verify/email" : "/admin/verify";
     const name = pending
       ? identity.pending?.username
       : z
@@ -130,7 +146,7 @@ export async function login(
           .regex(/^[a-zA-Z0-9_.-]{1,60}$/)
           .toLowerCase()
           .parse(fields.username);
-    check(name);
+    if (!name) return { to: "/admin", error: 403 };
     const key = sign("login:" + ip + ":" + name);
     await lock(key);
     if (await one(sql`select key from buckets where key=${key} and expires>now() and n>=5`))
@@ -142,14 +158,78 @@ export async function login(
       const hash = await digest(text(256).parse(fields.password), admin?.password.split(".")[0]);
       if (admin?.device && same(hash, admin.password)) return next("/admin/verify", "pending", admin.id);
     } else if (admin?.device && admin.id === identity.pending?.id) {
-      if (!(await attempt("otp:" + admin.id, 8, 900))) return { to: "/admin", error: 429 };
-      const step = verifyOtp(
-        Buffer.from(open(admin.device), "hex"),
-        text(32, 0).parse(fields.code),
-        Number(admin.last_step),
+      const sessionToken = sign("session:" + sessionId);
+      const challengeKey = adminEmailKey(sessionToken);
+      // Recheck the actual pending session. A stale or revoked session cannot send/redeem.
+      const current = await one<{ expires: Date }>(
+        sql`select expires from sessions where token=${sessionToken} and staff=${admin.id} and kind='pending' and expires>clock_timestamp()`,
       );
-      if (step) {
-        await rows(sql`update admins set last_step=${step} where id=${admin.id}`);
+      if (!current) return { to: "/admin", error: 403 };
+      const address = emailMethod ? adminEmailAddress(admin) : undefined;
+      if (emailMethod && !address) return { to: "/admin/verify", error: 403 };
+      if (action === "admin_email_send" && address) {
+        if (Number(current.expires) - Date.now() < 20000)
+          return { to: "/admin", error: 403, note: "Verification session is ending. Start over." };
+        // Separate send and shared second-factor verification ceilings.
+        if (
+          !(await attempt("admin-email-cooldown:" + admin.id, 1, 45)) ||
+          !(await attempt("admin-email-send:" + admin.id, 3, 900))
+        )
+          return {
+            to: verifyPath,
+            error: 429,
+            note: "Wait before requesting another code, or use your authenticator.",
+          };
+        const previous = await one<{ token: string }>(sql`select token from challenges where email=${challengeKey}`);
+        let code: string, proof: string;
+        do {
+          code = String(randomInt(1000000)).padStart(6, "0");
+          proof = adminEmailDigest(sessionToken, admin, address, code);
+        } while (proof === previous?.token);
+        await rows(sql`delete from challenges where email=${challengeKey}`);
+        check(
+          await one(sql`insert into challenges(email,token,expires)
+            select ${challengeKey},${proof},least(expires,clock_timestamp()+interval '5 minutes')
+            from sessions where token=${sessionToken} and expires>clock_timestamp() returning email`),
+          "Verification session expired. Start over.",
+        );
+        await mail(
+          address,
+          "Council sign-in",
+          "Your single-use council sign-in code is " +
+            code +
+            ". It expires when the password verification session expires (at most five minutes). Never share this code. If you did not request it, ignore this email and contact the council.",
+          { adminEmailChallenge: { session: sessionToken, proof } },
+        );
+        return { to: verifyPath + "?sent=1" };
+      }
+      if (!(await attempt("otp:" + admin.id, 8, 900))) return { to: verifyPath, error: 429 };
+      let verified = false;
+      if (action === "admin_email_verify" && address) {
+        const code = text(32, 0).parse(fields.code || "");
+        if (/^\d{6}$/.test(code)) {
+          const proof = adminEmailDigest(sessionToken, admin, address, code);
+          verified = !!(await one(
+            sql`delete from challenges where email=${challengeKey} and token=${proof}
+              and expires>clock_timestamp() and exists(
+                select 1 from sessions where token=${sessionToken} and staff=${admin.id}
+                  and kind='pending' and expires>clock_timestamp()
+              ) returning email`,
+          ));
+        }
+      } else if (action === "otp") {
+        const step = verifyOtp(
+          Buffer.from(open(admin.device), "hex"),
+          text(32, 0).parse(fields.code),
+          Number(admin.last_step),
+        );
+        if (step) {
+          await rows(sql`update admins set last_step=${step} where id=${admin.id}`);
+          verified = true;
+        }
+      }
+      if (verified) {
+        await rows(sql`delete from challenges where email=${challengeKey}`);
         await rows(sql`delete from buckets where key in (${key},${sign("otp:" + admin.id)})`);
         return next("/admin", "admin", admin.id);
       }
@@ -158,7 +238,7 @@ export async function login(
       sql`insert into buckets values(${key},1,now()+interval '15 minutes') on conflict(key) do update set n=case when buckets.expires<=now() then 1 else buckets.n+1 end,expires=excluded.expires returning n`,
     );
     return {
-      to: pending ? "/admin/verify" : "/admin",
+      to: pending ? verifyPath : "/admin",
       error: failure!.n >= 5 ? 429 : 403,
       note: "Sign-in failed. Check your credentials and use a fresh code.",
     };

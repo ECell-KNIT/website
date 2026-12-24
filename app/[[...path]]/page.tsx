@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import type { Metadata } from "next";
 import { z } from "zod";
 import { takeDraft } from "../../lib/retry";
-import { who } from "../../lib/auth";
+import { adminEmailAddress, who } from "../../lib/auth";
 import { origin, local, limit } from "../../lib/core";
 import { type Data, sql, one } from "../../lib/db";
 import { settings } from "../../lib/catalog";
@@ -135,7 +135,12 @@ export default async function Page({ params, searchParams }: Props) {
         </section>
       );
     } else if (!v.admin) {
-      if (path !== "/admin" && !(path === "/admin/verify" && v.pending)) redirect("/admin");
+      if (
+        path !== "/admin" &&
+        !(v.pending && (path === "/admin/verify" || path === "/admin/verify/email"))
+      )
+        redirect("/admin");
+      if (path === "/admin/verify/email" && !adminEmailAddress(v.pending)) redirect("/admin/verify");
       body = credentials(v);
     } else {
       if (k === "verify") redirect("/admin");

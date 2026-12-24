@@ -46,7 +46,9 @@ async function main() {
     if (!(await doctor())) process.exitCode = 1;
     return;
   }
-  config();
+  // The owner-only email binding uses no signing or encryption key.
+  if (op === "admin-email-otp") check(process.env.DATABASE_URL, "Set the intended database owner URL.");
+  else config();
   const flag = (s: string) => process.argv.includes("--" + s);
   const option = (s: string) => (flag(s) ? process.argv[process.argv.indexOf("--" + s) + 1] : undefined);
   const dir = option("to") || process.env.BACKUP_DIR || "./backups";
@@ -93,6 +95,32 @@ async function main() {
     .regex(/^[a-zA-Z0-9_.-]{1,60}$/)
     .toLowerCase()
     .parse(arg);
+  if (op === "admin-email-otp") {
+    check(role && !rest.length, "Use admin-email-otp <username> <email|off>.");
+    const address = role === "off" ? null : email.parse(role);
+    check(
+      (await ask(
+        address
+          ? "Enable email OTP for " + user + " (" + address + ") and revoke current sessions? Type CONFIRM: "
+          : "Disable email OTP for " + user + " and revoke current sessions? Type CONFIRM: ",
+      )) === "CONFIRM",
+      "Cancelled.",
+    );
+    await atomic(async () => {
+      const admin = await one<{ id: string }>(
+        sql`update admins set email_otp=${address} where username=${user}
+          and (${address === null} or (active and device is not null)) returning id`,
+      );
+      check(admin, "An active account with an authenticator is required to enable email OTP.");
+      await rows(sql`delete from challenges where email in (
+        select 'admin-email:' || token from sessions where staff=${admin.id}
+      )`);
+      await rows(sql`delete from sessions where staff=${admin.id}`);
+    });
+    return address
+      ? "Email OTP enabled. Current sessions revoked."
+      : "Email OTP disabled. Current sessions revoked.";
+  }
   if (op === "enroll-totp") {
     const a = await one<{ device: string }>(
       sql`select device from admins where username=${user} and active`,

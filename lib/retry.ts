@@ -20,7 +20,10 @@ export function retryLink(back: string, seed: string, sid: string, op: string, f
       /^(?:_|website$|version$)|password|otp|code|secret|token|ticket/i.test(name)
     )
       continue;
-    if (["password", "otp", "magic", "redeem"].includes(op) && !["username", "email"].includes(name))
+    if (
+      ["password", "otp", "admin_email_send", "admin_email_verify", "magic", "redeem"].includes(op) &&
+      !["username", "email"].includes(name)
+    )
       continue;
     size += name.length + value.length;
     if (size > 160000 || fields.size >= 500) break;

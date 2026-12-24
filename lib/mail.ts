@@ -8,12 +8,13 @@ export type Letter = {
   ticket?: string;
   subscriber?: string;
   unsubscribe?: string;
+  adminEmailChallenge?: { session: string; proof: string };
 };
 export async function mail(
   to: string,
   subject: string,
   body: string,
-  extra: Partial<Pick<Letter, "ticket" | "subscriber" | "unsubscribe">> = {},
+  extra: Partial<Pick<Letter, "ticket" | "subscriber" | "unsubscribe" | "adminEmailChallenge">> = {},
 ) {
   if (!mailEnabled() || !to) return;
   const payload = seal(JSON.stringify({ to, subject: "E-Cell KNIT | " + subject, body, ...extra }));

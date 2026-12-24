@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 import { sql, rows, one } from "./db";
 import { limit, open } from "./core";
 import type { Letter } from "./mail";
-import { attempt } from "./auth";
+import { adminEmailKey, attempt } from "./auth";
 const smtp = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT || 587),
@@ -59,7 +59,7 @@ export async function work(send = deliver) {
     failure=case when attempts>=6 then 'Delivery attempts exhausted.' else failure end,
     attempts=case when attempts>=6 then attempts else attempts+1 end,
     available=now()+interval '3 minutes'
- where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by case category when 'Student sign-in' then 0 when 'Newsletter' then 2 else 1 end,available,id for update skip locked limit 1) returning *`);
+ where id=(select id from jobs where state in ('Queued','Sending') and available<=now() order by case category when 'Council sign-in' then 0 when 'Student sign-in' then 1 when 'Newsletter' then 3 else 2 end,available,id for update skip locked limit 1) returning *`);
   if (!j) return false;
   if (j.state === "Failed") {
     logFailure("delivery_exhausted");
@@ -67,7 +67,18 @@ export async function work(send = deliver) {
   }
   try {
     const l: Letter = JSON.parse(open(j.payload));
+    // Never send an abandoned, expired, consumed, superseded or revoked admin code.
+    const adminChallenge = l.adminEmailChallenge;
+    const adminCancelled =
+      j.category === "Council sign-in" &&
+      (!adminChallenge ||
+        !(await one(sql`select 1 from challenges c join sessions s on s.token=${adminChallenge.session}
+          join admins a on a.id=s.staff
+          where c.email=${adminEmailKey(adminChallenge.session)} and c.token=${adminChallenge.proof}
+          and c.expires>clock_timestamp() and s.expires>clock_timestamp() and s.kind='pending'
+          and a.active and a.device is not null and a.email_otp=${l.to}`)));
     const cancelled =
+      adminCancelled ||
       (l.subscriber &&
         !(await one(sql`select id from subscribers where id=${l.subscriber} and confirmed`))) ||
       (j.category === "Student sign-in" && Date.now() - Number(j.created) > 900000);

@@ -117,6 +117,98 @@ it("rotates pending, consumes OTP, rejects replay and expires sessions", async (
   expect(await who(next)).toEqual({});
   expect(await who(fresh)).toEqual({});
 });
+it("allows only a password-authenticated configured admin to use a single-use email OTP", async () => {
+  const a = await admin();
+  const act = (action: string, fields: Record<string, string>, value = "", ip = "net") =>
+    atomic(async () => login(action, fields, await who(value, true), value, ip));
+  const start = async () => sid((await act("password", { username: "owner", password })).cookie!);
+  const first = await start();
+  expect((await act("admin_email_send", {}, first)).error).toBe(403);
+  expect((await act("admin_email_send", {})).error).toBe(403);
+  await rows(sql`update admins set email_otp='admin@example.org' where id=${a.id}`);
+  expect((await act("admin_email_send", { email: "attacker@example.org" }, first)).to).toBe(
+    "/admin/verify/email?sent=1",
+  );
+  expect((await act("admin_email_send", {}, first)).error).toBe(429);
+  expect(await rows(sql`select * from jobs`)).toHaveLength(1);
+  let letter: Letter | undefined;
+  expect(
+    await work(async (message) => {
+      letter = message;
+    }),
+  ).toBe(true);
+  expect(letter?.to).toBe("admin@example.org");
+  const code = letter!.body.match(/code is (\d{6})/)![1];
+  const saved = await one<{ token: string; email: string; expires: Date }>(
+    sql`select * from challenges`,
+  );
+  expect(saved?.token).not.toBe(code);
+  expect(saved?.email).toMatch(/^admin-email:/);
+  expect(Number(saved?.expires) - Date.now()).toBeLessThanOrEqual(300000);
+  const second = await start();
+  expect((await act("admin_email_verify", { code }, second, "other")).error).toBe(403);
+  expect((await who(second)).admin).toBeUndefined();
+  expect(
+    (await act("admin_email_verify", { code: code === "000000" ? "111111" : "000000" }, first)).error,
+  ).toBe(403);
+  const done = await act("admin_email_verify", { code }, first);
+  expect((await who(sid(done.cookie!))).admin?.id).toBe(a.id);
+  expect(await who(first)).toEqual({});
+  expect((await act("admin_email_verify", { code }, first)).error).toBe(403);
+  expect(await rows(sql`select * from challenges`)).toHaveLength(0);
+});
+
+it("skips expired or revoked admin email jobs and retains authenticator login", async () => {
+  const a = await admin();
+  await rows(sql`update admins set email_otp='admin@example.org' where id=${a.id}`);
+  const act = (action: string, fields: Record<string, string>, value = "") =>
+    atomic(async () => login(action, fields, await who(value, true), value, "net"));
+  const value = sid((await act("password", { username: "owner", password })).cookie!);
+  await act("admin_email_send", {}, value);
+  const payload = (await one<{ payload: string }>(sql`select payload from jobs`))!.payload;
+  const code = (JSON.parse(open(payload)) as Letter).body.match(/code is (\d{6})/)![1];
+  await rows(sql`update challenges set expires=now()-interval '1 second'`);
+  const send = vi.fn(async (_message: Letter) => {});
+  await work(send);
+  expect(send).not.toHaveBeenCalled();
+  expect((await one<{ state: string }>(sql`select state from jobs`))?.state).toBe("Skipped");
+  expect((await act("admin_email_verify", { code }, value)).error).toBe(403);
+  await rows(sql`update buckets set expires=now()-interval '1 second'`);
+  await act("admin_email_send", {}, value);
+  const payload2 = (await one<{ payload: string }>(
+    sql`select payload from jobs order by id desc limit 1`,
+  ))!.payload;
+  const code2 = (JSON.parse(open(payload2)) as Letter).body.match(/code is (\d{6})/)![1];
+  await rows(sql`update admins set email_otp=null where id=${a.id}`);
+  await work(send);
+  expect(send).not.toHaveBeenCalled();
+  expect((await act("admin_email_verify", { code: code2 }, value)).error).toBe(403);
+  const done = await act("otp", { code: totp(secret, Math.floor(Date.now() / 30000)) }, value);
+  expect((await who(sid(done.cookie!))).admin?.id).toBe(a.id);
+});
+
+it("shares the account-wide second-factor budget and bounds OTP send attempts", async () => {
+  const a = await admin();
+  await rows(sql`update admins set email_otp='admin@example.org' where id=${a.id}`);
+  const act = (action: string, fields: Record<string, string>, value = "", ip = "net") =>
+    atomic(async () => login(action, fields, await who(value, true), value, ip));
+  const value = sid((await act("password", { username: "owner", password })).cookie!);
+  for (let n = 0; n < 4; n++) {
+    const result = await act("admin_email_send", {}, value, "net" + n);
+    expect(n < 3 ? result.to : result.error).toBe(n < 3 ? "/admin/verify/email?sent=1" : 429);
+    await rows(
+      sql`update buckets set expires=now()-interval '1 second' where key=${sign("admin-email-cooldown:" + a.id)}`,
+    );
+  }
+  expect(await rows(sql`select * from jobs`)).toHaveLength(3);
+  expect(await rows(sql`select * from challenges`)).toHaveLength(1);
+  for (let n = 0; n < 8; n++) {
+    expect((await act("admin_email_verify", { code: "not-a-code" }, value, "ip" + n)).error).toBe(403);
+  }
+  expect(
+    (await act("otp", { code: totp(secret, Math.floor(Date.now() / 30000)) }, value, "fresh-ip")).error,
+  ).toBe(429);
+});
 it("locks username and IP after five failures for 15 minutes", async () => {
   await admin();
   for (let n = 1; n <= 5; n++)

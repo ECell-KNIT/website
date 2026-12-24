@@ -38,7 +38,9 @@ GRANT USAGE ON SCHEMA public TO ecell_app;
 ```
 
 For an existing install, back up first, run migrations as the migration role
-and refresh grants as the owner after 007. Skip role creation. Disk media
+and refresh grants as the owner after applicable migrations. Migration 008 adds an
+optional owner-configured alternate email factor; see [council email OTP](ADMIN-EMAIL-OTP.md).
+Skip role creation. Disk media
 stays on disk. A switch to PostgreSQL storage requires a separately verified
 copy of every referenced file. Do not switch an existing media library in place.
 

@@ -41,6 +41,7 @@ export type Admin = {
   password: string;
   device: string;
   last_step: string;
+  email_otp: string | null;
 };
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,

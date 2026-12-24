@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { datetime } from "./core";
+import { eventReportSchema } from "./event-report";
 
 // Stored records remain string-valued for compatibility with existing forms and exports.
 // Validate nested JSON without transforming snapshots or putting their contents in errors.
@@ -85,6 +86,7 @@ export const schemas: Record<string, z.ZodType> = {
       capacity: string.regex(/^[1-9]\d*$/).optional(),
       link,
       recap: link,
+      report: encoded(eventReportSchema).optional(),
       published,
       ...photos,
     })

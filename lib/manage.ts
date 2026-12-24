@@ -1,3 +1,4 @@
+import { reportFromForm } from "./event-report";
 import { pdfEnvelope } from "./pdf-upload";
 import { queuedPdf } from "./provider";
 import { mailEnabled } from "./provider";
@@ -346,6 +347,14 @@ export async function manage(
     fields = { ...fields, category: (await add("categories", category)).id };
   }
   const data = validate(kind, fields, branches(await settings()));
+  if (kind === "events") {
+    // New forms explicitly include the report editor. Preserve existing report
+    // content for older form clients, rather than erasing it on a base edit.
+    if (fields.reportEdit === "yes") {
+      const report = reportFromForm(fields, data.ends, local());
+      if (report) data.report = JSON.stringify(report);
+    } else if (item?.d.report) data.report = item.d.report;
+  }
   let parent = item?.parent ?? null;
   if (kind === "rounds") {
     Object.assign(data, repeat(form));

@@ -1,3 +1,5 @@
+import { publicReport } from "./event-report";
+import { EventReportDetail, EventReportPreview } from "./public-event-report";
 import { Arrow, type View, Form, Field, empty, image, when } from "./ui";
 import { sql, rows, list, one, type Item } from "./db";
 import { ist, local } from "./core";
@@ -34,9 +36,10 @@ export async function events(v: View, detail?: Item) {
     const d = i.d,
       finished = d.ends <= t,
       closed = finished || (d.registerUntil || d.starts) <= t,
-      gallery = finished ? galleries.filter((g) => g.parent === i.id) : [];
+      gallery = finished ? galleries.filter((g) => g.parent === i.id) : [],
+      report = publicReport(d, t);
     return (
-      <article key={i.id} className={"event" + (d.thumb ? " with-poster" : "")}>
+      <article key={i.id} className={"event" + (detail ? " event-detail" : " event-card") + (d.thumb ? " with-poster" : "")}>
         <div className="date">
           {d.starts.slice(8, 10)}
           <small>{ist(d.starts, { month: "short", year: "numeric" }).replace(" IST", "")}</small>
@@ -121,6 +124,7 @@ export async function events(v: View, detail?: Item) {
                   </Form>
                 )))
             ))}
+          {!detail && report && <EventReportPreview report={report} slug={d.slug} />}
           {finished && !gallery.length && d.recap && (
             <a className="textlink" href={d.recap}>
               Event recap <Arrow />
@@ -128,8 +132,10 @@ export async function events(v: View, detail?: Item) {
           )}
         </div>
         {image(i, d.title + " poster")}
+        {detail && report && <EventReportDetail report={report} />}
         {gallery.length > 0 && (
           <div className="event-gallery">
+            {detail && report && <h2 className="event-gallery-title">Event gallery<span>.</span></h2>}
             {gallery.map((g) => (
               <figure key={g.id}>
                 {image(g, g.d.caption || d.title)}

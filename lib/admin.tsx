@@ -93,21 +93,34 @@ export async function shell(v: View, kind: string, content: ReactNode) {
       sql`select * from activity where staff=${a.id} order by created desc limit 5`,
     );
   }
+  // Rarely used screens stay available, but out of the main menu.
+  const settings = ["students", "jobs", "academic"].filter((k) => allowed.includes(k));
+  // Categories are managed from Resources, so they need no menu entry of their own.
+  const nested = allowed.includes("resources") ? "categories" : "";
+  const active = v.path.split("/")[2] ?? "";
+  const current = active === nested ? "resources" : active;
+  const item = (k: string) => (
+    <a
+      key={k}
+      aria-current={current === k ? "page" : undefined}
+      href={"/admin" + (k ? "/" + k : "")}
+    >
+      {sections[k] || "Overview"}
+    </a>
+  );
   return (
     <div className="council wrap">
       <aside>
         <details open>
           <summary>Menu</summary>
           <nav aria-label="Council">
-            {["", ...allowed].map((k) => (
-              <a
-                key={k}
-                aria-current={v.path === "/admin" + (k ? "/" + k : "") ? "page" : undefined}
-                href={"/admin" + (k ? "/" + k : "")}
-              >
-                {sections[k] || "Overview"}
-              </a>
-            ))}
+            {["", ...allowed.filter((k) => k !== nested && !settings.includes(k))].map(item)}
+            {settings.length > 0 && (
+              <details open={settings.includes(current)}>
+                <summary>Settings</summary>
+                {settings.map(item)}
+              </details>
+            )}
           </nav>
         </details>
         <Form v={v} op="logout" button="Sign out" />

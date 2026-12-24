@@ -166,10 +166,24 @@ export async function workspace(v: View, k: string, key?: string) {
   );
   return (
     <>
+      {k === "categories" && can(a, "resources") && (
+        <p>
+          <a className="textlink" href="/admin/resources">
+            ← Back to Resources
+          </a>
+        </p>
+      )}
       {create && (
         <a className="btn" href={base + "/new"}>
           Add entry
         </a>
+      )}
+      {k === "resources" && can(a, "categories") && (
+        <p>
+          <a className="textlink" href="/admin/categories">
+            Manage categories
+          </a>
+        </p>
       )}
       <details className="filters" open={!!q.parent || !!q.status}>
         <summary>Filters</summary>

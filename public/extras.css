@@ -51,6 +51,8 @@ nav summary,summary{cursor:pointer}
 .more{position:relative}
 .more div{position:absolute;top:2rem;left:-1rem;min-width:225px;border:1px solid var(--line);padding:16px;background:#131414;border-radius:12px}
 .more a,.council nav a{display:block;padding:8px}
+.council nav summary{padding:8px}
+.council nav details a{padding-left:20px}
 .impact{display:grid;grid-template-columns:repeat(4,1fr);padding:32px 0 48px;border-top:1px solid var(--line);gap:20px;color:var(--muted)}
 .impact strong,.council .cards strong{display:block;color:var(--y);font-size:clamp(32px,4vw,60px);line-height:1.2;letter-spacing:-.05em}
 .narrow{max-width:600px}

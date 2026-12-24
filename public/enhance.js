@@ -116,6 +116,62 @@
     if (select)
       row.querySelector("[name=choices]").closest(".field").hidden = select.value !== "Single choice";
   }
+  for (const builder of document.querySelectorAll("[data-report-builder]")) {
+    const list = builder.querySelector("[data-report-list]");
+    const add = builder.querySelector("[data-report-add]");
+    const template = builder.querySelector("[data-report-template]");
+    const status = builder.querySelector("[data-report-status]");
+    const max = Number(builder.dataset.reportMax);
+    const sync = () => {
+      const rows = [...list.children];
+      add.disabled = rows.length >= max;
+      rows.forEach((row, i) => {
+        row.querySelector("[data-report-move=up]").disabled = i === 0;
+        row.querySelector("[data-report-move=down]").disabled = i === rows.length - 1;
+        row.querySelector("[data-report-remove]").disabled = false;
+        const type = row.querySelector("[name=reportSectionType]").value;
+        const body = row.querySelector("[name=reportSectionBody]");
+        const hint = row.querySelector("[data-report-hint]");
+        body.rows = type === "stat" ? 2 : 3;
+        body.placeholder = type === "stat" ? "e.g. 120 or 20–22" : type === "list" ? "One item per line" : "Write the details here";
+        hint.textContent = type === "stat" ? "Short, single-line value (48 characters maximum)." : type === "list" ? "One bullet point per line." : "Plain text; line breaks are preserved.";
+      });
+    };
+    add.addEventListener("click", () => {
+      if (list.children.length >= max) return;
+      list.append(template.content.cloneNode(true));
+      sync();
+      list.lastElementChild.querySelector("[name=reportSectionTitle]").focus();
+      status.textContent = "Section added.";
+    });
+    builder.addEventListener("change", (event) => {
+      if (event.target.name === "reportSectionType") sync();
+    });
+    list.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      const row = button?.closest("[data-report-row]");
+      if (!row) return;
+      if (button.hasAttribute("data-report-remove")) {
+        if (row.querySelector("[name=reportSectionBody]").value.trim() && !confirm("Remove this section from the report?")) return;
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        sync();
+        (next?.querySelector("[name=reportSectionTitle]") || add).focus();
+        status.textContent = "Section removed. Save changes to apply.";
+      } else if (button.dataset.reportMove) {
+        const up = button.dataset.reportMove === "up";
+        const adjacent = up ? row.previousElementSibling : row.nextElementSibling;
+        if (!adjacent) return;
+        if (up) adjacent.before(row);
+        else adjacent.after(row);
+        sync();
+        (button.disabled ? row.querySelector("[name=reportSectionTitle]") : button).focus();
+        status.textContent = "Section reordered.";
+      }
+    });
+    window.addEventListener("pageshow", sync);
+    sync();
+  }
   const templates = new Map();
   for (const group of document.querySelectorAll("[data-repeat]")) {
     const source = group.querySelector("[data-template]");

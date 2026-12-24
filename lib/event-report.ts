@@ -26,7 +26,7 @@ const awards = z
   .max(20)
   .optional();
 
-export const eventReportSchema = z.strictObject({
+const legacyEventReportSchema = z.strictObject({
   published: z.boolean(),
   format: long(120),
   category: long(160),
@@ -48,7 +48,37 @@ export const eventReportSchema = z.strictObject({
   outcomes: bulletList(300),
   significance: long(1800),
 });
-export type EventReport = z.infer<typeof eventReportSchema>;
+export type EventReport = z.infer<typeof legacyEventReportSchema>;
+export const REPORT_MAX_SECTIONS = 24;
+export const REPORT_MAX_BODY = 10000;
+export const reportSectionTypes = ["paragraph", "list", "stat"] as const;
+const sectionSchema = z.strictObject({
+  title: small(120),
+  type: z.enum(reportSectionTypes),
+  body: z.string().trim().max(REPORT_MAX_BODY),
+}).refine((section) => section.type !== "stat" || (section.body.length <= 48 && !/[\r\n]/.test(section.body)), {
+  message: "A statistic must be a short, single-line value.",
+  path: ["body"],
+});
+export type ReportSection = z.infer<typeof sectionSchema>;
+const flexibleReportSchema = z.strictObject({
+  version: z.literal(2),
+  published: z.boolean(),
+  sections: z.array(sectionSchema).max(REPORT_MAX_SECTIONS),
+}).refine((report) => report.sections.reduce((sum, section) => sum + section.body.length, 0) <= 100000, {
+  message: "The report is too long.",
+}).refine((report) => !report.published || report.sections.some((section) => !!section.body), {
+  message: "Add report details before publishing.",
+});
+export type FlexibleReport = z.infer<typeof flexibleReportSchema>;
+export type StoredReport = EventReport | FlexibleReport;
+export const eventReportSchema = z.union([legacyEventReportSchema, flexibleReportSchema]);
+export const isFlexibleReport = (report: StoredReport): report is FlexibleReport => "version" in report;
+export const defaultReportSections: ReportSection[] = [
+  { title: "Overview", type: "paragraph", body: "" },
+  { title: "Participants", type: "stat", body: "" },
+  { title: "Highlights", type: "list", body: "" },
+];
 type Key = Exclude<keyof EventReport, "published">;
 type FieldKind = "text" | "area" | "lines" | "people" | "awards";
 type ReportField = { key: Key; label: string; max: number; type: FieldKind; help?: string };
@@ -149,16 +179,16 @@ export const reportGroups: { title: string; fields: ReportField[] }[] = [
 const defs = reportGroups.flatMap((group) => group.fields);
 export const reportName = (key: Key) => "report_" + key;
 
-export function hasReportContent(report: EventReport) {
-  return defs.some(({ key }) => !!report[key]);
+export function hasReportContent(report: StoredReport) {
+  return isFlexibleReport(report) ? report.sections.some((section) => !!section.body) : defs.some(({ key }) => !!report[key]);
 }
 
-export function decodeReport(data: Data): EventReport | undefined {
+export function decodeReport(data: Data): StoredReport | undefined {
   if (!data.report) return;
   // The stored record schema also checks this. Fail closed if a report is invalid.
   try {
     const r = eventReportSchema.safeParse(JSON.parse(data.report));
-    return r.success && hasReportContent(r.data) ? r.data : undefined;
+    return r.success && (isFlexibleReport(r.data) || hasReportContent(r.data)) ? r.data : undefined;
   } catch {
     return;
   }
@@ -167,7 +197,7 @@ export function decodeReport(data: Data): EventReport | undefined {
 export function publicReport(data: Data, now: string) {
   if (data.published !== "yes" || data.ends > now) return;
   const report = decodeReport(data);
-  if (report?.published) return report;
+  if (report?.published && hasReportContent(report)) return report;
 }
 
 // A blank report is removed entirely. Draft content, verified counts, and
@@ -201,7 +231,7 @@ export function reportFromForm(fields: Data, ends: string, now: string): EventRe
       });
     }
   }
-  const parsed = eventReportSchema.safeParse(candidate);
+  const parsed = legacyEventReportSchema.safeParse(candidate);
   if (!parsed.success) {
     const label = defs.find(({ key }) => key === parsed.error.issues[0]?.path[0])?.label;
     check(false, "Check the event report" + (label ? " field “" + label + "”" : "") + ".", 400);
@@ -235,4 +265,63 @@ export function reportStats(report: EventReport) {
     { label: "Members per team", value: report.teamSize },
     { label: "Audience", value: report.audience },
   ].filter((stat): stat is { label: string; value: string } => !!stat.value);
+}
+
+// Convert old reports in memory without changing their stored JSON until an
+// administrator saves the flexible editor. Keep every non-empty legacy field.
+export function reportSections(report: StoredReport): ReportSection[] {
+  if (isFlexibleReport(report)) return report.sections;
+  const metricTitles = new Map(reportStats(report).map((stat) => [stat.label, stat.value]));
+  return defs.flatMap(({ key, label, type }) => {
+    const body = reportFieldValue(report, key);
+    if (!body) return [];
+    const metricTitle = ({ participants: "Participants", teams: "Teams", teamSize: "Members per team", audience: "Audience" } as Record<string, string>)[key];
+    return [{
+      title: metricTitle && metricTitles.has(metricTitle) ? metricTitle : label,
+      type: metricTitle ? "stat" as const : ["lines", "people", "awards"].includes(type) ? "list" as const : "paragraph" as const,
+      body,
+    }];
+  });
+}
+
+type SectionFields = Pick<FormData, "getAll"> | URLSearchParams;
+export function reportSectionRows(form: SectionFields): ReportSection[] {
+  const titles = form.getAll("reportSectionTitle");
+  const types = form.getAll("reportSectionType");
+  const bodies = form.getAll("reportSectionBody");
+  return titles.slice(0, REPORT_MAX_SECTIONS).map((title, i) => ({
+    title: typeof title === "string" ? title : "",
+    type: reportSectionTypes.find((type) => type === types[i]) || "paragraph",
+    body: typeof bodies[i] === "string" ? bodies[i] : "",
+  }));
+}
+
+// Repeated fields arrive in the displayed order. Never trust client-side
+// validation or a user-provided report JSON string.
+export function reportFromSections(fields: Data, form: FormData, ends: string, now: string): FlexibleReport {
+  const published = fields.reportPublished === "yes";
+  check(!fields.reportPublished || published, "Invalid report publication setting.", 400);
+  const titles = form.getAll("reportSectionTitle");
+  const types = form.getAll("reportSectionType");
+  const bodies = form.getAll("reportSectionBody");
+  check(titles.length === types.length && titles.length === bodies.length &&
+    titles.length <= REPORT_MAX_SECTIONS, "Invalid report sections (maximum 24).", 400);
+  const sections: ReportSection[] = [];
+  for (let i = 0; i < titles.length; i++) {
+    const title = titles[i], type = types[i], body = bodies[i];
+    check(typeof title === "string" && typeof body === "string" && typeof type === "string",
+      "Invalid report section.", 400);
+    if (!title.trim() && !body.trim()) continue;
+    const parsed = sectionSchema.safeParse({ title, type, body: body.replace(/\r\n?/g, "\n") });
+    check(parsed.success, "Check report section " + (i + 1) + ": enter a title, choose a display type and use a short single-line statistic or text within the limit.", 400);
+    sections.push(parsed.data);
+  }
+  if (published) {
+    check(ends <= now, "The event must have ended before publishing its report.", 400);
+    check(sections.some((section) => !!section.body), "Add report details before publishing, or uncheck publication.", 400);
+  }
+  const parsed = flexibleReportSchema.safeParse({ version: 2, published, sections });
+  check(parsed.success, "The report is too long or invalid.", 400);
+  // Store an empty layout as well, so removed default sections stay removed.
+  return parsed.data;
 }

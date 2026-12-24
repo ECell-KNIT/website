@@ -841,10 +841,20 @@ test("admins can draft and publish structured event reports without exposing dra
   try {
     await page.goto(path);
     await page.locator(".event-report-editor > summary").click();
-    await page.locator('[name="report_participants"]').fill("120");
-    await page.locator('[name="report_teams"]').fill("20–22");
-    await page.locator('[name="report_summary"]').fill("Verified post-event overview");
-    await page.locator('[name="report_results"]').fill("Winner | Example Team");
+    const sections = page.locator("[data-report-list] > [data-report-row]");
+    await expect(sections).toHaveCount(3);
+    await sections.nth(0).locator('[name="reportSectionTitle"]').fill("Event overview");
+    await sections.nth(0).locator('[name="reportSectionBody"]').fill("Verified post-event overview");
+    await sections.nth(1).locator('[name="reportSectionBody"]').fill("120");
+    await sections.nth(2).getByRole("button", { name: "Remove section" }).click();
+    await expect(sections).toHaveCount(2);
+    await page.getByRole("button", { name: "Add section", exact: false }).click();
+    await expect(sections).toHaveCount(3);
+    await sections.nth(2).locator('[name="reportSectionTitle"]').fill("Winning teams");
+    await sections.nth(2).locator('[name="reportSectionType"]').selectOption("list");
+    await sections.nth(2).locator('[name="reportSectionBody"]').fill("Example Team");
+    await sections.nth(2).getByRole("button", { name: "Move section up" }).click();
+    await expect(sections.nth(1).locator('[name="reportSectionTitle"]')).toHaveValue("Winning teams");
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(false);
     await publicPage.goto("/events/report-demonstration");
@@ -855,7 +865,9 @@ test("admins can draft and publish structured event reports without exposing dra
     await expect(card.getByRole("link", { name: "Event highlights" })).toHaveCount(0);
 
     await page.goto(path);
-    await expect(page.locator('[name="report_summary"]')).toHaveValue("Verified post-event overview");
+    await expect(sections).toHaveCount(3);
+    await expect(sections.nth(0).locator('[name="reportSectionBody"]')).toHaveValue("Verified post-event overview");
+    await expect(sections.nth(1).locator('[name="reportSectionTitle"]')).toHaveValue("Winning teams");
     await page.locator('[name="reportPublished"]').check();
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(true);
@@ -864,6 +876,7 @@ test("admins can draft and publish structured event reports without exposing dra
     await card.getByRole("link", { name: "Event highlights" }).click();
     await expect(publicPage.locator("#event-highlights")).toBeVisible();
     await expect(publicPage.getByText("Example Team", { exact: true })).toBeVisible();
+    await expect(publicPage.locator(".flexible-report-section h3")).toHaveText(["Event overview", "Winning teams", "Participants"]);
     for (const width of [320, 768, 1440]) {
       await publicPage.setViewportSize({ width, height: 800 });
       expect(await publicPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -882,6 +895,18 @@ test("admins can draft and publish structured event reports without exposing dra
     await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(false);
     await publicPage.reload();
     await expect(publicPage.locator("#event-highlights")).toHaveCount(0);
+    await page.goto(path);
+    page.on("dialog", (dialog) => dialog.accept());
+    for (let i = 0; i < 3; i++) await sections.first().getByRole("button", { name: "Remove section" }).click();
+    await expect(sections).toHaveCount(0);
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").sections).toEqual([]);
+    await page.goto(path);
+    await expect(sections).toHaveCount(0);
+    await page.getByRole("button", { name: "Add section", exact: false }).click();
+    await expect(sections).toHaveCount(1);
+    await expect(sections.first().locator('[name="reportSectionTitle"]')).toHaveValue("");
+    await expect(sections.first().locator('[name="reportSectionBody"]')).toHaveValue("");
   } finally {
     await publicPage.close();
   }

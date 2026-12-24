@@ -1,4 +1,4 @@
-import { reportFromForm } from "./event-report";
+import { reportFromForm, reportFromSections } from "./event-report";
 import { pdfEnvelope } from "./pdf-upload";
 import { queuedPdf } from "./provider";
 import { mailEnabled } from "./provider";
@@ -351,7 +351,9 @@ export async function manage(
     // New forms explicitly include the report editor. Preserve existing report
     // content for older form clients, rather than erasing it on a base edit.
     if (fields.reportEdit === "yes") {
-      const report = reportFromForm(fields, data.ends, local());
+      const report = fields.reportLayout === "sections"
+        ? reportFromSections(fields, form, data.ends, local())
+        : reportFromForm(fields, data.ends, local());
       if (report) data.report = JSON.stringify(report);
     } else if (item?.d.report) data.report = item.d.report;
   }

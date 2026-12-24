@@ -1122,7 +1122,7 @@ it("restricts analytics to directors and separates check-ins from unique attende
 });
 
 it("integrates private report drafts, publication, editing, permissions and removal with event saves", async () => {
-  const { publicReport, decodeReport } = await import("../lib/event-report");
+  const { publicReport, decodeReport, reportSections } = await import("../lib/event-report");
   const a = await admin();
   const e = await add("events", {
     title: "Completed event", slug: "completed-event", venue: "Hall", description: "Talk",
@@ -1134,7 +1134,7 @@ it("integrates private report drafts, publication, editing, permissions and remo
   const reload = async () => (await get("events", e.id))!;
   await save(e, {reportEdit: "yes", report_participants: "120", report_highlights: "Public workshop"});
   const draft = await reload();
-  expect(decodeReport(draft.d)?.participants).toBe("120");
+  expect(reportSections(decodeReport(draft.d)!)).toContainEqual({title: "Participants", type: "stat", body: "120"});
   expect(publicReport(draft.d, local())).toBeUndefined();
   // Legacy/base editing does not erase the draft or accept a forged encoded report.
   await save(draft, {title: "Renamed", report: JSON.stringify({published: true, summary: "forged"})});
@@ -1145,7 +1145,7 @@ it("integrates private report drafts, publication, editing, permissions and remo
   await expect(save(kept, {reportEdit: "yes", reportPublished: "yes", report_participants: "20–10"})).rejects.toMatchObject({ status: 400 });
   await save(kept, {reportEdit: "yes", reportPublished: "yes", report_participants: "120", report_results: "Winner | Team A"});
   const published = await reload();
-  expect(publicReport(published.d, local())?.results).toEqual([{position: "Winner", recipient: "Team A"}]);
+  expect(reportSections(publicReport(published.d, local())!)).toContainEqual({title: "Results and recognition", type: "list", body: "Winner | Team A"});
   await save(published, {published: ""});
   expect(publicReport((await reload()).d, local())).toBeUndefined();
   const hidden = await reload();
@@ -1154,6 +1154,47 @@ it("integrates private report drafts, publication, editing, permissions and remo
   const upcoming = await event();
   await expect(save(upcoming, {reportEdit: "yes", reportPublished: "yes", report_summary: "Not yet"})).rejects.toMatchObject({status: 400});
 });
+it("saves flexible layouts in form order, preserves legacy data and allows an empty layout", async () => {
+  const { publicReport, decodeReport, reportSections } = await import("../lib/event-report");
+  const a = await admin();
+  const e = await add("events", {
+    title: "Flexible event", slug: "flexible-event", venue: "Hall", description: "Talk",
+    starts: local(Date.now() - 7200000), ends: ago(), mode: "None", published: "yes",
+    report: JSON.stringify({published: true, summary: "Old overview", participants: "120"}),
+  });
+  const old = decodeReport(e.d)!;
+  const sections = reportSections(old);
+  const save = (item: typeof e, fields: Record<string, string>, rows: typeof sections, staff = a) => {
+    const form = new FormData();
+    for (const row of rows) {
+      form.append("reportSectionTitle", row.title);
+      form.append("reportSectionType", row.type);
+      form.append("reportSectionBody", row.body);
+    }
+    return atomic(() => manage(staff, ["admin", "save", "events", item.id, String(item.revision)], {
+      ...item.d, reportEdit: "yes", reportLayout: "sections", ...fields,
+    }, form));
+  };
+  const reload = async () => (await get("events", e.id))!;
+  const changed = [
+    {title: "Champions", type: "list" as const, body: "Team A"},
+    ...sections.reverse(),
+  ];
+  await save(e, {}, changed);
+  const draft = await reload();
+  expect(reportSections(decodeReport(draft.d)!)).toEqual(changed);
+  expect(publicReport(draft.d, local())).toBeUndefined();
+  await expect(save(e, {}, [])).rejects.toMatchObject({status: 409});
+  await expect(save(draft, {}, [], {...a, role: "gate"})).rejects.toThrow();
+  await save(draft, {reportPublished: "yes"}, changed);
+  const published = await reload();
+  expect(reportSections(publicReport(published.d, local())!)).toEqual(changed);
+  await save(published, {}, []);
+  const empty = await reload();
+  expect(reportSections(decodeReport(empty.d)!)).toEqual([]);
+  expect(publicReport(empty.d, local())).toBeUndefined();
+});
+
 it("requires a valid council address when saving contact settings", () => {
   expect(() => validate("contact", {}, [])).toThrow(/Council email/);
   expect(() => validate("contact", { email: "bad" }, [])).toThrow();

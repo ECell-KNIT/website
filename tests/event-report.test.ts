@@ -7,6 +7,9 @@ import {
   reportFieldValue,
   reportFromForm,
   reportStats,
+  reportSections,
+  reportFromSections,
+  defaultReportSections,
 } from "../lib/event-report";
 import { EventReportDetail, EventReportPreview } from "../lib/public-event-report";
 import { validateRecord } from "../lib/schema";
@@ -65,12 +68,12 @@ it("keeps reports private by default and outside the finished published event bo
   const draft = reportFromForm({ report_summary: "Confidential draft" }, past, now)!;
   expect(draft.published).toBe(false);
   const data = { ...event, report: JSON.stringify(draft) };
-  expect(decodeReport(data)?.summary).toBe("Confidential draft");
+  expect(reportSections(decodeReport(data)!)[0].body).toBe("Confidential draft");
   expect(publicReport(data, now)).toBeUndefined();
   const published = { ...data, report: JSON.stringify({ ...draft, published: true }) };
   expect(publicReport({ ...published, published: "" }, now)).toBeUndefined();
   expect(publicReport({ ...published, ends: future }, now)).toBeUndefined();
-  expect(publicReport(published, now)?.summary).toBe("Confidential draft");
+  expect(reportSections(publicReport(published, now)!)[0].body).toBe("Confidential draft");
   expect(reportFromForm({}, past, now)).toBeUndefined();
   expect(publicReport({ ...event, report: "invalid" }, now)).toBeUndefined();
   expect(() => validateRecord("events", { ...event, report: "invalid" })).toThrow();
@@ -121,4 +124,74 @@ it("renders only populated sections and escapes report text without HTML injecti
   );
   expect(preview).toContain("/events/test-workshop#event-highlights");
   expect(preview).not.toContain("Team A");
+});
+
+function sectionForm(sections: {title: string; type: string; body: string}[]) {
+  const form = new FormData();
+  for (const section of sections) {
+    form.append("reportSectionTitle", section.title);
+    form.append("reportSectionType", section.type);
+    form.append("reportSectionBody", section.body);
+  }
+  return form;
+}
+
+it("allows any title, display type and order, including removing all defaults", () => {
+  expect(defaultReportSections.map((s) => s.title)).toEqual(["Overview", "Participants", "Highlights"]);
+  const rows = [
+    {title: "Winning teams", type: "list", body: "Team A\nTeam B"},
+    {title: "Pitches", type: "stat", body: "20–22"},
+    {title: "Next steps", type: "paragraph", body: "Follow up with mentors."},
+    {title: "Empty section", type: "paragraph", body: ""},
+  ];
+  const report = reportFromSections({reportPublished: "yes"}, sectionForm(rows), past, now);
+  expect(report.sections).toEqual(rows);
+  const data = { ...event, report: JSON.stringify(report) };
+  expect(() => validateRecord("events", data)).not.toThrow();
+  expect(publicReport(data, now)).toEqual(report);
+  const html = renderToStaticMarkup(createElement(EventReportDetail, { report }));
+  expect(html.indexOf("Winning teams")).toBeLessThan(html.indexOf("Pitches"));
+  expect(html.indexOf("Pitches")).toBeLessThan(html.indexOf("Next steps"));
+  expect(html).not.toContain("Empty section");
+  const empty = reportFromSections({}, sectionForm([]), past, now);
+  expect(decodeReport({...event, report: JSON.stringify(empty)})).toEqual(empty);
+  expect(reportSections(empty)).toEqual([]);
+  expect(publicReport({...event, report: JSON.stringify(empty)}, now)).toBeUndefined();
+});
+
+it("converts all populated legacy fields for editing without changing the original record", () => {
+  const old = reportFromForm({
+    report_summary: "Overview", report_speakers: "Person | Mentor",
+    report_results: "Winner | Team A", report_teams: "20–22", report_outcomes: "Learning",
+  }, past, now)!;
+  const json = JSON.stringify(old);
+  const saved = decodeReport({...event, report: json})!;
+  const sections = reportSections(saved);
+  expect(sections).toEqual([
+    {title: "Post-event overview", type: "paragraph", body: "Overview"},
+    {title: "Teams", type: "stat", body: "20–22"},
+    {title: "Speakers / facilitators", type: "list", body: "Person | Mentor"},
+    {title: "Results and recognition", type: "list", body: "Winner | Team A"},
+    {title: "Learning outcomes", type: "list", body: "Learning"},
+  ]);
+  expect(JSON.stringify(saved)).toBe(json);
+  expect(reportFromSections({}, sectionForm(sections), past, now).sections).toEqual(sections);
+});
+
+it("rejects malformed flexible submissions and keeps publication gated", () => {
+  const row = {title: "New section", type: "paragraph", body: "<script>alert(1)</script>"};
+  const f = sectionForm([row]);
+  expect(() => reportFromSections({reportPublished: "yes"}, f, future, now)).toThrow(/must have ended/);
+  expect(() => reportFromSections({reportPublished: "yes"}, sectionForm([]), past, now)).toThrow(/Add report details/);
+  expect(() => reportFromSections({}, sectionForm([{...row, title: ""}]), past, now)).toThrow(/section 1/);
+  expect(() => reportFromSections({}, sectionForm([{...row, type: "html"}]), past, now)).toThrow(/section 1/);
+  expect(() => reportFromSections({}, sectionForm([{...row, type: "stat", body: "line\nline"}]), past, now)).toThrow(/section 1/);
+  expect(() => reportFromSections({}, sectionForm(Array(25).fill(row)), past, now)).toThrow(/maximum 24/);
+  f.append("reportSectionTitle", "misaligned");
+  expect(() => reportFromSections({}, f, past, now)).toThrow(/Invalid report sections/);
+  expect(() => reportFromSections({}, sectionForm([{...row, body: "x".repeat(10001)}]), past, now)).toThrow(/section 1/);
+  const report = reportFromSections({reportPublished: "yes"}, sectionForm([row]), past, now);
+  const html = renderToStaticMarkup(createElement(EventReportDetail, { report }));
+  expect(html).toContain("&lt;script&gt;");
+  expect(html).not.toContain("<script>");
 });

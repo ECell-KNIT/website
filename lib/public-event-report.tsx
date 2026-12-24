@@ -1,4 +1,4 @@
-import { type EventReport, reportStats } from "./event-report";
+import { type EventReport, type StoredReport, type FlexibleReport, isFlexibleReport, reportStats, hasReportContent } from "./event-report";
 import { Arrow } from "./ui";
 
 function distinct<T>(items: T[]): T[] {
@@ -20,7 +20,18 @@ function Stats({ report, compact = false }: { report: EventReport; compact?: boo
   );
 }
 
-export function EventReportPreview({ report, slug }: { report: EventReport; slug: string }) {
+export function EventReportPreview({ report, slug }: { report: StoredReport; slug: string }) {
+  if (isFlexibleReport(report)) {
+    const stats = report.sections.filter((section) => section.type === "stat" && section.body).slice(0, 4);
+    return (
+      <div className="event-report-preview">
+        {!!stats.length && <dl className="event-report-stats compact">
+          {stats.map((section, index) => <div key={JSON.stringify([section, index])}><dt>{section.title}</dt><dd>{section.body}</dd></div>)}
+        </dl>}
+        <a className="textlink" href={"/events/" + slug + "#event-highlights"}>Event highlights <Arrow /></a>
+      </div>
+    );
+  }
   return (
     <div className="event-report-preview">
       {(report.format || report.category) && (
@@ -67,7 +78,31 @@ function PeopleBlock({ title, items }: { title: string; items?: EventReport["spe
   );
 }
 
-export function EventReportDetail({ report }: { report: EventReport }) {
+function FlexibleDetail({ report }: { report: FlexibleReport }) {
+  if (!hasReportContent(report)) return null;
+  return (
+    <section className="event-report" id="event-highlights" aria-labelledby="event-report-title">
+      <div className="event-report-heading">
+        <h2 id="event-report-title">Event highlights<span>.</span></h2>
+      </div>
+      <div className="event-report-grid flexible-report-grid">
+        {report.sections.filter((section) => !!section.body).map((section, index) => (
+          <section className={"event-report-block flexible-report-section" + (section.type === "stat" ? " flexible-report-stat" : "")} key={JSON.stringify([section, index])}>
+            <h3>{section.title}</h3>
+            {section.type === "list" ? (
+              <ul className="event-report-bullets">
+                {distinct(section.body.split("\n").map((line) => line.trim()).filter(Boolean)).map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            ) : <p>{section.body}</p>}
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function EventReportDetail({ report }: { report: StoredReport }) {
+  if (isFlexibleReport(report)) return <FlexibleDetail report={report} />;
   const particulars = [
     { label: "Format", value: report.format },
     { label: "Category", value: report.category },

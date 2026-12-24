@@ -814,3 +814,75 @@ test("consent links and checkbox labels stay separate on mobile and desktop", as
     await expect(row.locator("input")).not.toBeChecked();
   }
 });
+
+test("admins can draft and publish structured event reports without exposing drafts", async ({ page, browser }) => {
+  const { session } = await import("../lib/auth");
+  const operator = await one(sql`select id from admins where username='operator'`);
+  const cookie = await session("", "admin", operator!.id);
+  await page.context().addCookies([
+    { name: "sid", value: cookie.split(";")[0].slice(4), url: process.env.ORIGIN! },
+  ]);
+  const event = await add("events", {
+    title: "Report demonstration",
+    slug: "report-demonstration",
+    description: "Completed workshop",
+    venue: "Campus",
+    starts: local(Date.now() - 7200000),
+    ends: local(Date.now() - 3600000),
+    mode: "None",
+    published: "yes",
+  });
+  const path = "/admin/events/" + event.id;
+  const publicPage = await browser.newPage({
+    baseURL: process.env.ORIGIN,
+    viewport: { width: 360, height: 780 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await page.goto(path);
+    await page.locator(".event-report-editor > summary").click();
+    await page.locator('[name="report_participants"]').fill("120");
+    await page.locator('[name="report_teams"]').fill("20–22");
+    await page.locator('[name="report_summary"]').fill("Verified post-event overview");
+    await page.locator('[name="report_results"]').fill("Winner | Example Team");
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(false);
+    await publicPage.goto("/events/report-demonstration");
+    await expect(publicPage.locator("#event-highlights")).toHaveCount(0);
+    await publicPage.goto("/events");
+    const card = publicPage.locator(".event-card").filter({ hasText: "Report demonstration" });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("link", { name: "Event highlights" })).toHaveCount(0);
+
+    await page.goto(path);
+    await expect(page.locator('[name="report_summary"]')).toHaveValue("Verified post-event overview");
+    await page.locator('[name="reportPublished"]').check();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(true);
+    await publicPage.reload();
+    await expect(card).toContainText("120");
+    await card.getByRole("link", { name: "Event highlights" }).click();
+    await expect(publicPage.locator("#event-highlights")).toBeVisible();
+    await expect(publicPage.getByText("Example Team", { exact: true })).toBeVisible();
+    for (const width of [320, 768, 1440]) {
+      await publicPage.setViewportSize({ width, height: 800 });
+      expect(await publicPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await publicPage.evaluate(axe.source);
+    const issues = await publicPage.evaluate(async () => {
+      const result = await (window as typeof window & { axe: typeof axe }).axe.run("#event-highlights", {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      });
+      return result.violations.map((violation) => violation.id);
+    });
+    expect(issues).toEqual([]);
+    await page.goto(path);
+    await page.locator('[name="reportPublished"]').uncheck();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect.poll(async () => JSON.parse((await get("events", event.id))?.d.report || "{}").published).toBe(false);
+    await publicPage.reload();
+    await expect(publicPage.locator("#event-highlights")).toHaveCount(0);
+  } finally {
+    await publicPage.close();
+  }
+});

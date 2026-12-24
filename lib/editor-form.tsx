@@ -1,3 +1,6 @@
+import { EventReportEditor } from "./event-report-editor";
+import { decodeReport } from "./event-report";
+import { EventReportDetail } from "./public-event-report";
 import { functionsMode, queuedPdf } from "./provider";
 import { can } from "./auth";
 import {
@@ -104,6 +107,7 @@ function facts(item: Item, editing: boolean) {
     "roles",
     "questions",
     "people",
+    "report",
   ])
     delete data[k];
   return (
@@ -214,6 +218,7 @@ export async function editor(v: View, k: string, item?: Item) {
     }),
   );
   const gallery = k === "events" && item ? await list("gallery", sql`parent=${item.id}`) : [];
+  const readOnlyReport = k === "events" && !edit ? decodeReport(d) : undefined;
   const transition: Record<string, string> = {
     Draft: d.starts > local() ? "Schedule" : "Open round",
     Scheduled: "Return to draft",
@@ -225,6 +230,12 @@ export async function editor(v: View, k: string, item?: Item) {
       <h2>{item && !isSetting(k) ? labelOf(item) : isSetting(k) ? "Settings" : "New entry"}</h2>
       {item && !isSetting(k) && <p className="notice">{state(item)}</p>}
       {item && (inbox.includes(k) || !edit) && facts(item, edit)}
+      {readOnlyReport && (
+        <>
+          <p className="notice">{readOnlyReport.published ? "Report marked for publication" : "Private draft report"}</p>
+          <EventReportDetail report={readOnlyReport} />
+        </>
+      )}
       {edit && (
         <Form
           v={v}
@@ -268,6 +279,7 @@ export async function editor(v: View, k: string, item?: Item) {
           )}
           {k === "events" && (
             <>
+              <EventReportEditor data={d} retry={retry} />
               <h3>Gallery</h3>
               {gallery.map((g) => (
                 <fieldset key={g.id}>

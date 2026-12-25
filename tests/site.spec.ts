@@ -925,10 +925,12 @@ test("public showcase follows published people, motion preferences and direct li
     const visible = page.locator("[data-roster] .profile:visible");
     await expect(visible).toHaveCount(1);
     await page.getByRole("button", { name: "Showcase Two", exact: true }).click();
-    await expect(visible.locator("h3")).toHaveText("Showcase Two");
-    await page.getByRole("button", { name: "View all members" }).click();
-    await expect(page.locator("#person-" + a.id)).toBeVisible();
-    await expect(page.locator("#person-" + b.id)).toBeVisible();
+    await expect(visible.locator("h3")).toHaveText(["Showcase Two"]);
+    await expect(page.locator(".crew-controls,.crew-status,.crew-index")).toHaveCount(0);
+    await page.keyboard.press("Home");
+    await expect(visible.locator("h3")).toHaveText(["Showcase One"]);
+    await page.keyboard.press("End");
+    await expect(visible.locator("h3")).toHaveText(["Showcase Two"]);
     await page.goto("/team#person-" + b.id);
     await expect(page.locator("#person-" + b.id)).toBeInViewport();
     await page.goto("/events");

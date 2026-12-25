@@ -911,3 +911,36 @@ test("admins can draft and publish structured event reports without exposing dra
     await publicPage.close();
   }
 });
+
+test("public showcase follows published people, motion preferences and direct links", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const member = (name: string) =>
+    add("people", { group: "Team", name, post: "Coordinator", branch: "CSE", year: "2", published: "yes" });
+  const a = await member("Showcase One");
+  const b = await member("Showcase Two");
+  try {
+    await page.goto("/team");
+    await expect(page.locator(".is-pinned")).toBeVisible();
+    const visible = page.locator("[data-roster] .profile:visible");
+    await expect(visible).toHaveCount(1);
+    await page.getByRole("button", { name: "Showcase Two", exact: true }).click();
+    await expect(visible.locator("h3")).toHaveText("Showcase Two");
+    await page.getByRole("button", { name: "View all members" }).click();
+    await expect(page.locator("#person-" + a.id)).toBeVisible();
+    await expect(page.locator("#person-" + b.id)).toBeVisible();
+    await page.goto("/team#person-" + b.id);
+    await expect(page.locator("#person-" + b.id)).toBeInViewport();
+    await page.goto("/events");
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto("/team");
+    await expect(page.locator(".crew-track.is-showcase")).toBeVisible();
+    await expect(page.locator(".is-pinned")).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(visible).toHaveCount(2);
+    await page.goto("/admin");
+    await expect(page.locator("main[data-public],link[href='/public-view.css']")).toHaveCount(0);
+  } finally {
+    for (const person of [a, b]) await update(person, { ...person.d, published: "" });
+  }
+});

@@ -154,7 +154,7 @@ export async function people(alumni: boolean, publishedPeople?: Item[]) {
   function cards(group: string, msg: string) {
     const members = all.filter((i) => i.d.group === group);
     return (
-      <div className="cards">
+      <div className="cards" data-roster={group === "Team" ? "council" : undefined}>
         {members.length
           ? members.map((i) => {
               const d = i.d,

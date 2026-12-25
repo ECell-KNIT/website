@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import { z } from "zod";
 import { takeDraft } from "../../lib/retry";
 import { adminEmailAddress, who } from "../../lib/auth";
-import { origin, local, limit } from "../../lib/core";
+import { origin, local, limit, formToken } from "../../lib/core";
 import { type Data, sql, one } from "../../lib/db";
 import { settings } from "../../lib/catalog";
 import {
@@ -210,7 +210,7 @@ export default async function Page({ params, searchParams }: Props) {
       body = signin(v);
     } else if (base === "dashboard" || base === "connect") {
       if (!v.student) redirect("/signin");
-      body = await dashboard(v);
+      body = await dashboard(v, jar.get("sid")?.value || "");
     } else if (["startups", "mentors", "sponsors"].includes(base)) body = await directory(v, item);
     else if (base === "blog") body = await blog(v, item);
     else if (base === "resources") body = await resources(v);
@@ -231,11 +231,15 @@ export default async function Page({ params, searchParams }: Props) {
     else notFound();
     body = (
       <section className="wrap inner">
-        <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
-        <h1>
-          {path === "/team" ? "Our team" : path === "/recruitment" ? "Join the council" : title}
-          <span>.</span>
-        </h1>
+        {base !== "events" && (
+          <>
+            <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
+            <h1>
+              {path === "/team" ? "Our team" : path === "/recruitment" ? "Join the council" : title}
+              <span>.</span>
+            </h1>
+          </>
+        )}
         {body}
       </section>
     );
@@ -257,7 +261,11 @@ export default async function Page({ params, searchParams }: Props) {
         {body}
       </main>
       {base !== "admin" && <Footer v={v} />}
-      <Enhance home={path === "/"} scan={path === "/admin/attendance/scan" && !!v.admin} />
+      <Enhance
+        home={path === "/"}
+        scan={path === "/admin/attendance/scan" && !!v.admin}
+        rotation={v.student && v.rotate && base !== "admin" ? formToken(v.seed, "rotate") : undefined}
+      />
     </>
   );
 }

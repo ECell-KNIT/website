@@ -1025,3 +1025,53 @@ test("faculty and a single alumnus get full introductions, then alumni share the
     for (const person of [a, b]) await update(person, { ...person.d, published: "" });
   }
 });
+
+test("remembered student can reopen, rotate, revoke another device and sign out", async ({ page, browser }) => {
+  const { session, who } = await import("../lib/auth");
+  const email = "remember@example.org";
+  const student = (await one(sql`insert into students(email,name,roll,branch,year)
+    values(${email},'Remembered Student','25378','CSE',2) returning id`))!;
+  await page.goto("/signin");
+  await page.fill("[name=email]", email);
+  await submit(page);
+  await expect(page).toHaveURL(/signin\/code/);
+  const job = await one<{ payload: string }>(
+    sql`select payload from jobs where category='Student sign-in' order by id desc limit 1`,
+  );
+  const remember = page.getByRole("checkbox", { name: /30 days/ });
+  await expect(remember).not.toBeChecked();
+  await remember.check();
+  await page.fill("[name=email]", email);
+  await page.fill("[name=code]", JSON.parse(open(job!.payload)).body.split(" is ")[1].split(".")[0]);
+  await submit(page);
+  await expect(page).toHaveURL(/dashboard$/);
+  const saved = (await page.context().cookies()).find((c) => c.name === "sid")!;
+  expect(saved.httpOnly).toBe(true);
+  expect(saved.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 86400);
+  await page.close();
+
+  // Restore only the persistent cookie in a new browser context, without the CSRF seed.
+  await rows(sql`update sessions set rotated_at=now()-interval '5 hours' where student=${student.id}`);
+  const second = (await session("", "student", student.id)).split(";")[0].slice(4);
+  const reopened = await browser.newPage({ viewport: { width: 320, height: 740 } });
+  try {
+    await reopened.context().addCookies([saved]);
+    await reopened.goto("/dashboard");
+    await expect(reopened.locator("main")).toContainText("Remembered Student");
+    await expect.poll(async () => (await reopened.context().cookies()).find((c) => c.name === "sid")?.value).not.toBe(saved.value);
+    expect(await who(saved.value)).toEqual({});
+    await reopened.locator("#devices summary").click();
+    await expect(reopened.locator("#devices")).toContainText("This device");
+    expect(await reopened.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    reopened.once("dialog", (dialog) => dialog.accept());
+    await reopened.getByRole("button", { name: "Sign out this device" }).click();
+    await expect.poll(async () => (await who(second)).student).toBeUndefined();
+    await expect(reopened.locator("#devices summary")).toContainText("(1)");
+    await reopened.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(reopened).toHaveURL(process.env.ORIGIN! + "/");
+    await reopened.goto("/dashboard");
+    await expect(reopened).toHaveURL(/signin$/);
+  } finally {
+    await reopened.close();
+  }
+});

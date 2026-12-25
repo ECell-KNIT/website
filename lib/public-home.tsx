@@ -5,7 +5,7 @@ import { ist, local } from "./core";
 import { published } from "./public-shared";
 export async function home(v: View) {
   const t = local();
-  const [notices, event, faq, counts] = await Promise.all([
+  const [notices, event, faq, counts, past] = await Promise.all([
     list("announcements"),
     one(
       sql`select * from records where kind='events' and ${published} and d->>'starts'>=${t} order by d->>'starts',pos limit 1`,
@@ -14,7 +14,14 @@ export async function home(v: View) {
     rows<{ kind: string; n: string }>(
       sql`select kind,count(*) n from records where ${published} and (kind in ('startups','mentors') or kind='events' and d->>'ends'<=${t}) group by kind union all select 'participants',count(distinct a.owner) from records a join records e on a.parent=e.id where a.kind='attendance' and a.d->>'status'='Attended' and e.d->>'published'='yes' and e.d->>'ends'<=${t}`,
     ),
+    rows(sql`select id,kind,d from records where kind='events' and ${published} and d->>'ends'<=${t}
+      order by d->>'ends' desc, pos, id limit 2`),
   ]);
+  // An explicit council value (including "0") wins over automatic attendance data.
+  const impact = Object.entries(totals).map(([key, label]) => {
+    const count = counts.find((c) => c.kind === key)?.n;
+    return { key, label, value: v.site.impact[key] || (count !== "0" && count) };
+  }).filter((metric) => metric.value);
   return (
     <>
       {notices
@@ -127,14 +134,32 @@ export async function home(v: View) {
           <p>{v.site.homepage.about}</p>
         </div>
       </section>
-      <section className="wrap impact" aria-label="Impact">
-        {Object.entries(totals).map(([k, label]) => (
-          <div key={k}>
-            <strong>{v.site.impact[k] || counts.find((c) => c.kind === k)?.n || 0}</strong>
-            {label}
+      {impact.length > 0 && (
+        <section className="wrap impact" aria-label="Impact">
+          {impact.map(({ key, label, value }) => (
+            <div key={key}>
+              <strong>{value}</strong>
+              {label}
+            </div>
+          ))}
+        </section>
+      )}
+      {past.length > 0 && (
+        <section className="wrap home-archive">
+          <h2>Past events<span>.</span></h2>
+          <div>
+            {past.map(({ id, d }) => (
+              <a key={id} href={"/events/" + d.slug}>
+                {d.thumb && <img loading="lazy" src={"/images/" + d.thumb} alt="" />}
+                <div>
+                  <small>{ist(d.starts, { dateStyle: "medium" }).replace(" IST", "")}</small>
+                  <h3>{d.title} <Arrow /></h3>
+                </div>
+              </a>
+            ))}
           </div>
-        ))}
-      </section>
+        </section>
+      )}
       {faq.length > 0 && (
         <section className="wrap questions">
           <div className="label">Questions</div>

@@ -14,7 +14,6 @@ export function enhancePublic(main: HTMLElement, signal: AbortSignal) {
   const progress = document.createElement("div");
   progress.className = "story-progress";
   if (story) main.append(progress);
-  const events = Array.from(main.querySelectorAll<HTMLElement>(".event-card"));
   let last = window.scrollY,
     frame = 0;
   function update() {
@@ -34,14 +33,6 @@ export function enhancePublic(main: HTMLElement, signal: AbortSignal) {
       const rect = story.getBoundingClientRect();
       progress.style.transform =
         "scaleX(" + Math.max(0, Math.min(1, (innerHeight - rect.top) / rect.height)) + ")";
-    }
-    for (const card of events) {
-      const r = card.getBoundingClientRect();
-      if (r.top < innerHeight && r.bottom > 0)
-        card.style.setProperty(
-          "--fill",
-          Math.min(1, Math.max(0, (innerHeight * 0.65 - r.top) / r.height)).toString(),
-        );
     }
   }
   function schedule() {
@@ -81,7 +72,7 @@ export function enhancePublic(main: HTMLElement, signal: AbortSignal) {
     { threshold: 0 },
   );
   for (const item of main.querySelectorAll(
-    ".launch-card,.about,.impact,.directory,.event-card,.paper,.entry,.event-report-block",
+    ".launch-card,.home-archive a,.public-empty,.about,.impact,.directory,.event-lead,.event-gallery,.paper,.entry,.event-report-block",
   ))
     observer.observe(item);
   for (const link of main.querySelectorAll<HTMLElement>(".launch-card")) {

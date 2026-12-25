@@ -1,5 +1,6 @@
+import { PublicEmpty } from "./public-empty";
 import MarkdownIt from "markdown-it";
-import { Arrow, type View, Field, Form, empty, image } from "./ui";
+import { Arrow, type View, Field, Form, image } from "./ui";
 import { type Item, list, sql } from "./db";
 import { published, studentPrompt } from "./public";
 import { ist, local } from "./core";
@@ -86,7 +87,7 @@ export async function directory(v: View, detail?: Item) {
             </article>
           );
         })}
-        {!items.length && empty("No profiles have been published yet.")}
+        {!items.length && <PublicEmpty page={k}>No profiles have been published yet.</PublicEmpty>}
       </div>
     </>
   );
@@ -121,7 +122,7 @@ export async function resources(v: View) {
           ))}
         </section>
       ))
-    : empty("No resources have been published yet.");
+    : <PublicEmpty page={"resources"}>No resources have been published yet.</PublicEmpty>;
 }
 export async function blog(v: View, detail?: Item) {
   if (detail) {
@@ -158,7 +159,7 @@ export async function blog(v: View, detail?: Item) {
             <p>{i.d.tags}</p>
           </article>
         ))}
-        {!posts.length && empty("No stories have been published yet.")}
+        {!posts.length && <PublicEmpty page={"blog"}>No stories have been published yet.</PublicEmpty>}
       </div>
       <h2>Newsletter</h2>
       <Form v={v} className="narrow" op="subscribe" button="Subscribe">

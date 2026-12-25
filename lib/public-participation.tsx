@@ -1,5 +1,6 @@
+import { PublicEmpty } from "./public-empty";
 import { notFound } from "next/navigation";
-import { Arrow, type View, Form, Field, empty } from "./ui";
+import { Arrow, type View, Form, Field } from "./ui";
 import { sql, rows, one } from "./db";
 import { state, questions, rolesOf, version } from "./catalog";
 import { ist, local } from "./core";
@@ -52,8 +53,10 @@ export async function recruitment(v: View) {
   );
   const current = rounds.find((i) => i.d.starts <= t) || rounds.at(-1);
   if (!current)
-    return empty(
-      "Recruitment is closed. The next council notice, application form and results will appear here.",
+    return (
+      <PublicEmpty page="recruitment">
+        Recruitment is closed. The next council notice, application form and results will appear here.
+      </PublicEmpty>
     );
   const next = rounds.filter((i) => i.d.starts > t && i !== current).at(-1),
     d = current.d,

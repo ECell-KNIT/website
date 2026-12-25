@@ -72,7 +72,7 @@ export function enhancePublic(main: HTMLElement, signal: AbortSignal) {
     { threshold: 0 },
   );
   for (const item of main.querySelectorAll(
-    ".launch-card,.about,.impact,.directory,.event-lead,.event-gallery,.paper,.entry,.event-report-block",
+    ".launch-card,.home-archive a,.public-empty,.about,.impact,.directory,.event-lead,.event-gallery,.paper,.entry,.event-report-block",
   ))
     observer.observe(item);
   for (const link of main.querySelectorAll<HTMLElement>(".launch-card")) {

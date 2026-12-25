@@ -1439,3 +1439,43 @@ it("keeps queued PDFs private, binds each verdict to its bytes and requires manu
     vi.unstubAllEnvs();
   }
 });
+
+it("keeps persistence student-only and rotates without extending or sharing sessions", async () => {
+  const { activeDevices, revokeDevice, rotateRemembered } = await import("../lib/student-sessions");
+  const staff = await admin(), a = await student(401), b = await student(402);
+  const options = { remember: true, agent: "Windows NT Chrome/126.0 private-identifier" };
+  for (const kind of ["admin", "pending"]) {
+    expect(await session("", kind, staff.id, options)).not.toContain("Max-Age");
+  }
+  const temporary = await session("", "student", a.id);
+  expect(temporary).not.toContain("Max-Age");
+  const other = sid(temporary);
+  const persistent = await session("", "student", a.id, options);
+  expect(persistent).toContain("Max-Age=2592000");
+  expect(persistent).toContain("HttpOnly");
+  const old = sid(persistent);
+  const [device, temp] = await activeDevices(a.id, old);
+  expect(device.device_label).toBe("Chrome on Windows");
+  expect(device.current_device).toBe(true);
+  expect(device.expires.getTime() - Date.now()).toBeCloseTo(2592000000, -4);
+  expect(temp.expires.getTime() - Date.now()).toBeCloseTo(14400000, -4);
+  expect(await rotateRemembered(old)).toBeUndefined();
+  await rows(sql`update sessions set rotated_at=now()-interval '5 hours'`);
+  expect(await rotateRemembered(other)).toBeUndefined();
+  expect((await who(old)).rotate).toBe(true);
+  const winners = (await Promise.all([rotateRemembered(old), rotateRemembered(old)])).filter(Boolean);
+  expect(winners).toHaveLength(1);
+  const fresh = sid(winners[0]!);
+  expect(await who(old)).toEqual({});
+  expect((await activeDevices(a.id, fresh))[0]).toEqual(device);
+  expect(await revokeDevice(b.id, other, device.device_id)).toBe(false);
+  expect(await revokeDevice(a.id, fresh, device.device_id)).toBe(false);
+  expect(await revokeDevice(a.id, other, device.device_id)).toBe(true);
+  expect(await who(fresh)).toEqual({});
+  expect((await who(other)).student?.id).toBe(a.id);
+  const expired = sid(await session("", "student", b.id, options));
+  await rows(sql`update sessions set expires=now(), rotated_at=now()-interval '5 hours' where student=${b.id}`);
+  expect(await who(expired)).toEqual({});
+  expect(await rotateRemembered(expired)).toBeUndefined();
+  expect(await activeDevices(b.id, expired)).toEqual([]);
+});

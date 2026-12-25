@@ -1,3 +1,4 @@
+import { activeDevices } from "./student-sessions";
 import { alumniMessage, isKnit } from "./identity";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
@@ -23,12 +24,42 @@ export function signin(v: View) {
         button={verify ? "Sign in" : "Send code"}
       >
         <Field name="email" label="Email" type="email" max={254} />
-        {verify && <Field name="code" label="Email code" max={64} />}
+        {verify && (
+          <>
+            <Field name="code" label="Email code" max={64} />
+            <label className="check-row">
+              <input type="checkbox" name="remember" value="yes" autoComplete="off" />
+              <span>Keep me signed in for 30 days on this private device</span>
+            </label>
+          </>
+        )}
       </Form>
     </div>
   );
 }
-export async function dashboard(v: View) {
+async function devices(v: View, sid: string) {
+  const sessions = await activeDevices(v.student!.id, sid);
+  return (
+    <details id="devices" className="panel student-devices">
+      <summary>Signed-in devices ({sessions.length})</summary>
+      {sessions.map((device) => (
+        <div key={device.device_id}>
+          <div>
+            <strong>{device.device_label}{device.current_device && " · This device"}</strong>
+            <small>
+              {device.remembered ? "Remembered" : "Temporary"} · Expires {ist(device.expires)}
+            </small>
+          </div>
+          {!device.current_device && (
+            <Form v={v} op={"revoke:" + device.device_id} button="Sign out this device" danger />
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}
+
+export async function dashboard(v: View, sid: string) {
   const u = v.student!;
   if (v.path === "/dashboard/pitch") {
     if (u.alumni) return <p>{alumniMessage}</p>;
@@ -159,9 +190,11 @@ export async function dashboard(v: View) {
     );
   if (!u.roll || !u.name)
     return (
-      <a className="btn" href="/dashboard/profile">
-        Complete your profile
-      </a>
+      <>
+        <a className="btn" href="/dashboard/profile">Complete your profile</a>
+        <Form v={v} op="logout" button="Sign out" />
+        {await devices(v, sid)}
+      </>
     );
   const profile = (await list("profiles", sql`owner=${u.id}`))[0];
   if (u.alumni && ["/dashboard/finder", "/connect"].includes(v.path))
@@ -422,6 +455,7 @@ export async function dashboard(v: View) {
           <button type="submit" className="btn outline">Sign out</button>
         </Form>
       </div>
+      {await devices(v, sid)}
       {await group("pitches", "My startups")}
       {await group("applications", "My applications")}
       {waiting.map((m) => (

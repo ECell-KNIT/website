@@ -16,7 +16,11 @@ PostgreSQL stores accounts, sessions, challenges, counters, receipts, activity, 
 
 ## Sign-in and years
 
-Student challenges are HMAC digests of address and code. A successful redemption deletes its matching unexpired challenge. Staff use Argon2id and a short pending session followed by a fresh TOTP step. Full sessions use rotated opaque cookies and expire after four hours. A granted action also requires view access. Operator creation and device enrollment stay on the server.
+Student challenges are HMAC digests of address and code. A successful redemption deletes its matching unexpired challenge. Staff use Argon2id and a short pending session followed by a fresh TOTP step. Staff and ordinary student sessions use opaque session cookies with a four-hour server deadline. A student can opt into a persistent cookie at code redemption for up to 30 days. The dashboard lists active sessions by a random device ID and an approximate browser and OS label. Students can revoke their own other sessions. No raw user agent or IP is stored in the session table.
+
+On the next JavaScript-enabled page visit after four hours, a signed POST replaces the remembered token without extending its original expiry. Only the keyed digest is stored. The replacement leaves open forms' CSRF seed intact. Without JavaScript the absolute expiry and server-side revocation still apply.
+
+A granted action also requires view access. Operator creation and device enrollment stay on the server.
 
 `lib/identity.ts` reads the roll after the last dot in verified KNIT mail. The roll determines program, batch and branch. Each read calculates the study year in IST using the intake year, session month, entry year and any director correction. Graduates keep their history. The legacy year column serves manual profiles in explicitly open mode. Exports separate the submitted year from the current one.
 

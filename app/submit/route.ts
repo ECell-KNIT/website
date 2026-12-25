@@ -1,3 +1,4 @@
+import { rotateRemembered, revokeDevice } from "../../lib/student-sessions";
 import { after } from "next/server";
 import { functionsMode, mailEnabled } from "../../lib/provider";
 import { drain } from "../../lib/delivery";
@@ -128,7 +129,7 @@ export async function POST(request: Request) {
           "redeem",
         ].includes(action)
       )
-        return login(action, fields, identity, sessionId, ip);
+        return login(action, fields, identity, sessionId, ip, request.headers.get("user-agent") || "");
       if (action === "admin") {
         check(identity.admin);
         return manage(identity.admin, parts, fields, form);
@@ -157,6 +158,17 @@ export async function POST(request: Request) {
       if (["subscribe", "confirm", "remove"].includes(action))
         return plain(200, await newsletter(parts, fields), "/blog");
       check(student);
+      if (operation === "rotate") {
+        const replacement = await rotateRemembered(sessionId);
+        const headers = new Headers({ "Cache-Control": "private, no-store" });
+        if (replacement) headers.set("Set-Cookie", replacement);
+        return new Response(null, { status: 204, headers });
+      }
+      if (action === "revoke") {
+        const removed = await revokeDevice(student.id, sessionId, z.uuid().parse(parts[1]));
+        check(removed, "Session unavailable. Reload your dashboard and try again.", 409);
+        return { to: "/dashboard#devices" };
+      }
       return { to: await studentAction(parts, fields, student) };
     });
     if (functionsMode() && mailEnabled()) {

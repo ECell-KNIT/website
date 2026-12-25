@@ -1,3 +1,4 @@
+import { deviceLabel, rememberedSeconds, rotationDue } from "./student-sessions";
 import { mailEnabled } from "./provider";
 import { randomInt } from "node:crypto";
 import { currentStudent, eligible, parseKnitEmail, parseRoll } from "./identity";
@@ -19,7 +20,7 @@ import {
 import { cookie } from "./security";
 import { z } from "zod";
 import { mail } from "./mail";
-export type Identity = { admin?: Admin; student?: Student; pending?: Admin };
+export type Identity = { admin?: Admin; student?: Student; pending?: Admin; rotate?: boolean };
 
 // Only an enrolled, active account may use its owner-assigned email.
 export function adminEmailAddress(admin?: Admin) {
@@ -53,8 +54,8 @@ export function can(admin: Admin | undefined, kind: string, permission = "view")
 export async function who(value: string, write = false): Promise<Identity> {
   if (!value) return {};
   const key = sign("session:" + value);
-  const sessionRow = await one<{ kind: string; student: string; staff: string }>(
-    sql`select * from sessions where token=${key} and expires>clock_timestamp() ${write ? sql`for update` : sql``}`,
+  const sessionRow = await one<{ kind: string; student: string; staff: string; due: boolean }>(
+    sql`select kind, student, staff, (${rotationDue}) as due from sessions where token=${key} and expires>clock_timestamp() ${write ? sql`for update` : sql``}`,
   );
   if (!sessionRow) return {};
   const mutex = write ? sql`for update` : sql``;
@@ -62,7 +63,7 @@ export async function who(value: string, write = false): Promise<Identity> {
     const student = await one<Student>(
       sql`select * from students where id=${sessionRow.student} ${mutex}`,
     );
-    return { student: student && currentStudent(student) };
+    return { student: student && currentStudent(student), rotate: sessionRow.due || undefined };
   }
   const admin = await one<Admin>(
     sql`select * from admins where id=${sessionRow.staff} and active and device is not null ${mutex}`,
@@ -71,14 +72,25 @@ export async function who(value: string, write = false): Promise<Identity> {
 }
 
 // Rotate opaque session keys and store only keyed digests.
-export async function session(sessionId: string, kind: string, id?: string) {
+export async function session(
+  sessionId: string,
+  kind: string,
+  id?: string,
+  options: { remember?: boolean; agent?: string } = {},
+) {
   await rows(sql`delete from sessions where token=${sign("session:" + sessionId)}`);
   const value = id ? token() : "";
-  if (id)
-    await rows(
-      sql`insert into sessions values(${sign("session:" + value)},${kind},${kind === "student" ? null : id},${kind === "student" ? id : null},clock_timestamp()+${kind === "pending" ? 300 : 14400}*interval '1 second')`,
-    );
-  return cookie("sid", value);
+  const remember = kind === "student" && options.remember === true;
+  const seconds = remember ? rememberedSeconds : kind === "pending" ? 300 : 14400;
+  if (id) {
+    const label = kind === "student" ? deviceLabel(options.agent || "") : "Browser";
+    await rows(sql`
+      insert into sessions(token, kind, staff, student, expires, remembered, device_label)
+      values(${sign("session:" + value)}, ${kind}, ${kind === "student" ? null : id},
+        ${kind === "student" ? id : null}, clock_timestamp()+${seconds}*interval '1 second',
+        ${remember}, ${label})`);
+  }
+  return cookie("sid", value, remember ? seconds : undefined);
 }
 
 // Atomically reset or increment a fixed window without storing the raw identifier.
@@ -127,10 +139,14 @@ export async function login(
   identity: Identity,
   sessionId: string,
   ip: string,
+  agent = "",
 ): Promise<Outcome> {
   const next = async (to: string, kind: string, id?: string) => ({
     to,
-    cookie: await session(sessionId, kind, id),
+    cookie: await session(sessionId, kind, id, {
+      remember: action === "redeem" && fields.remember === "yes",
+      agent,
+    }),
   });
   if (action === "logout")
     return next(identity.student && fields.destination === "council" ? "/admin" : "/", "logout");

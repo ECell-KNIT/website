@@ -61,10 +61,10 @@ export function policies(path: string, https: boolean, nonce = randomBytes(18).t
     ...(https ? { "Strict-Transport-Security": "max-age=31536000" } : {}),
   };
 }
-export const cookie = (name: string, value = token()) =>
+export const cookie = (name: string, value = token(), maxAge?: number) =>
   name +
   "=" +
   value +
   "; Path=/; HttpOnly; SameSite=Lax" +
   (origin().startsWith("https:") ? "; Secure" : "") +
-  (!value ? "; Max-Age=0" : "");
+  (!value ? "; Max-Age=0" : maxAge === undefined ? "" : "; Max-Age=" + maxAge);

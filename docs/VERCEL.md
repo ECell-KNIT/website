@@ -40,6 +40,11 @@ GRANT USAGE ON SCHEMA public TO ecell_app;
 For an existing install, back up first, run migrations as the migration role
 and refresh grants as the owner after applicable migrations. Migration 008 adds an
 optional owner-configured alternate email factor; see [council email OTP](ADMIN-EMAIL-OTP.md).
+Migration 009 adds columns and an index to the existing sessions table. After a verified
+backup, run `npm run migrate` with the migration role before deploying this release.
+Migrate the isolated preview database first. Existing sessions keep their deadlines.
+No new environment variables or table grants are required for 009.
+
 Skip role creation. Disk media
 stays on disk. A switch to PostgreSQL storage requires a separately verified
 copy of every referenced file. Do not switch an existing media library in place.

@@ -15,7 +15,8 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   stage.className = "crew-stage";
   rail.className = "crew-rail";
   rail.setAttribute("role", "group");
-  rail.setAttribute("aria-label", "Student council members");
+  const alumni = grid.dataset.roster === "alumni";
+  rail.setAttribute("aria-label", alumni ? "Alumni" : "Student council members");
   const portraits = cards.map((c) => c.firstElementChild as HTMLElement);
   const bios = cards.map((c) => c.lastElementChild as HTMLElement);
   const opts = { signal };
@@ -33,7 +34,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "crew-button";
-    button.title = card.querySelector("h3")?.textContent || "Council member";
+    button.title = card.querySelector("h3")?.textContent || (alumni ? "Alumni" : "Council member");
     button.setAttribute("aria-label", button.title);
     button.setAttribute("aria-controls", card.id);
     const image = card.querySelector("img");

@@ -231,11 +231,15 @@ export default async function Page({ params, searchParams }: Props) {
     else notFound();
     body = (
       <section className="wrap inner">
-        <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
-        <h1>
-          {path === "/team" ? "Our team" : path === "/recruitment" ? "Join the council" : title}
-          <span>.</span>
-        </h1>
+        {base !== "events" && (
+          <>
+            <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
+            <h1>
+              {path === "/team" ? "Our team" : path === "/recruitment" ? "Join the council" : title}
+              <span>.</span>
+            </h1>
+          </>
+        )}
         {body}
       </section>
     );

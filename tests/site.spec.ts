@@ -924,7 +924,27 @@ test("public showcase follows published people, motion preferences and direct li
     await expect(page.locator(".is-pinned")).toBeVisible();
     const visible = page.locator("[data-roster] .profile:visible");
     await expect(visible).toHaveCount(1);
+    // Sample the transition itself. An instant swap can also pass a final-text assertion.
+    const incoming = page.locator("#person-" + b.id);
+    await incoming.evaluate((card) => {
+      const frames = new Set<string>();
+      const observer = new MutationObserver(() => {
+        const style = getComputedStyle(card);
+        if (card.hasAttribute("hidden") || style.transform === "none" || Number(style.opacity) >= 1) return;
+        for (const child of card.children) {
+          const part = getComputedStyle(child);
+          if (part.transform !== "none" || part.opacity !== "1" || part.clipPath !== "none") return;
+        }
+        frames.add(style.transform);
+        if (frames.size >= 3) {
+          card.dataset.movedTogether = "yes";
+          observer.disconnect();
+        }
+      });
+      observer.observe(card, { attributeFilter: ["style"] });
+    });
     await page.getByRole("button", { name: "Showcase Two", exact: true }).click();
+    await expect(incoming).toHaveAttribute("data-moved-together", "yes");
     await expect(visible.locator("h3")).toHaveText(["Showcase Two"]);
     await expect(page.locator(".crew-controls,.crew-status,.crew-index")).toHaveCount(0);
     await page.keyboard.press("Home");

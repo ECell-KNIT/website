@@ -117,7 +117,11 @@ main[data-public="recruitment"] .split > div:first-child { padding-left:20px; bo
   align-self:start; padding:0; gap:0; overflow:visible; min-width:0;
   background:none; border:0;
 }
-.is-showcase .profile.crew-front { z-index:1; }
+/* Only the incoming and outgoing profiles need compositor layers. */
+.is-showcase .cards.crew-moving { overflow-anchor:none; }
+.crew-moving .profile { will-change:transform,opacity; }
+.crew-moving .profile:not([hidden]) { pointer-events:none; }
+body:has(.is-pinned) > header.away:not(:focus-within,:hover) { transform:none; }
 .is-showcase .profile > :first-child {
   width:100%; aspect-ratio:1; height:auto; display:block; overflow:hidden;
   background:#161716; border-radius:18px; isolation:isolate;
@@ -139,7 +143,7 @@ main[data-public="recruitment"] .split > div:first-child { padding-left:20px; bo
 .is-showcase .profile .textlink { display:inline-block; margin-top:6px; }
 @media (min-width:961px) and (min-height:620px) {
   .is-pinned .crew-stage {
-    position:sticky; top:0; height:100svh; display:grid; align-items:center;
+    position:sticky; top:0; height:100svh; display:grid; align-items:center; overflow:clip;
     grid-template-columns:68px minmax(0,1fr); gap:clamp(28px,4vw,74px);
     grid-template-rows:minmax(0,1fr); padding:90px 0 42px;
     background:radial-gradient(ellipse at 29% 52%,#28260d55,transparent 54%);
@@ -147,16 +151,21 @@ main[data-public="recruitment"] .split > div:first-child { padding-left:20px; bo
   .is-pinned .crew-rail:not([hidden]) {
     flex-direction:column; margin:0; max-height:100%; gap:15px; overflow-x:hidden;
   }
-  .is-pinned .cards { align-items:center; }
+  .is-pinned .cards {
+    align-items:center; height:min(61svh,70%); grid-template-rows:100%;
+    min-height:0;
+  }
+  .is-pinned .crew-moving .profile { transform-origin:14% center; }
   .is-pinned .profile:not([hidden]) {
-    grid-template-columns:min(42%,55svh) minmax(0,1fr); align-items:center; align-self:center; gap:7%;
+    height:100%; min-height:0; grid-template-columns:min(42%,55svh) minmax(0,1fr); align-items:center; align-self:center; gap:7%;
   }
   .is-pinned .profile > div:last-child {
-    padding:14px 8px; max-height:62svh; overflow:auto; scrollbar-width:thin;
+    padding:14px 8px; max-height:94%; overflow:auto; scrollbar-width:thin;
   }
 }
 @media (max-width:960px), (max-height:619px) {
   .is-showcase .crew-stage { max-width:560px; margin:auto; }
+  .is-showcase .cards.crew-moving { grid-template-rows:max-content; overflow:clip; }
   .is-showcase .profile > :first-child { max-height:50svh; }
   .is-showcase .profile img { object-fit:contain; }
 }

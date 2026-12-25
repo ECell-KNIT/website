@@ -20,7 +20,11 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   const bios = cards.map((c) => c.lastElementChild as HTMLElement);
   const opts = { signal };
   let trigger: ScrollTrigger | undefined;
-  let motion: gsap.core.Timeline | undefined;
+  let motion:
+    | { from: number; to: number; tween: gsap.core.Tween; settle: (i: number) => void }
+    | undefined;
+  let entrance: gsap.core.Tween | undefined;
+  let requestId = 0;
   let active = -1;
   let requested = 0;
   let enabled = false;
@@ -67,64 +71,100 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
         behavior: initial ? "instant" : "smooth",
       });
     }
-    for (const j of [i, i - 1, i + 1]) {
+    for (const j of [i, i - 1, i + 1, i - 2, i + 2]) {
       const img = cards[j]?.querySelector("img");
       if (img) img.loading = "eager";
     }
   }
 
-  // Finish an in-flight reveal, then go straight to the most recent target.
-  // Never leave a half-sized portrait on screen when scrolling stops.
+  // Slide a complete article. Both columns inherit the exact same position,
+  // opacity and clock, including when the user reverses mid-transition.
+  function slide(from: number, to: number) {
+    const forward = to > from ? 1 : -1;
+    const vertical = desktop.matches;
+    const a = cards[from];
+    const b = cards[to];
+    mark(to, false);
+    a.inert = true;
+    b.inert = false;
+    b.hidden = false;
+    bios[to].scrollTop = 0;
+    grid.classList.add("crew-moving");
+    const startHeight = vertical ? 0 : a.offsetHeight;
+    const endHeight = vertical ? 0 : b.offsetHeight;
+    const state = { progress: 0 };
+    function place(card: HTMLElement, offset: number) {
+      const distance = Math.abs(offset);
+      // Ease into the space above/below the active row as it recedes.
+      // The two rows stay separated even at the maximum bio height.
+      const axis = vertical ? "0," + offset * (72 - 12 * distance) + "%" : offset * 105 + "%,0";
+      const scale = 1 - distance * (vertical ? 0.74 : 0.055);
+      card.style.transform = "translate3d(" + axis + ",0) scale(" + scale + ")";
+      card.style.opacity = String(1 - distance * distance);
+    }
+    function draw() {
+      const p = state.progress;
+      place(a, -forward * p);
+      place(b, forward * (1 - p));
+      // Keep the mobile paragraph below the portrait, even for very different bios.
+      if (!vertical) grid.style.height = startHeight + (endHeight - startHeight) * p + "px";
+    }
+    function settle(i: number) {
+      for (const j of [from, to]) {
+        cards[j].hidden = j !== i;
+        cards[j].inert = false;
+        clear(j);
+      }
+      grid.classList.remove("crew-moving");
+      grid.style.removeProperty("height");
+      motion = undefined;
+      if (active !== i) mark(i, false);
+      if (requested !== i) change(requested);
+    }
+    draw();
+    const tween = gsap.to(state, {
+      progress: 1,
+      duration: vertical ? 0.84 : 0.62,
+      ease: "sine.inOut",
+      onUpdate: draw,
+      onComplete: () => settle(to),
+      onReverseComplete: () => settle(from),
+    });
+    motion = { from, to, tween, settle };
+  }
+
   function change(i: number) {
     requested = i;
-    if (active === i) return;
+    const id = ++requestId;
     if (motion) {
-      motion.timeScale(2.4);
+      const back = i === motion.from;
+      if (back || i === motion.to) {
+        mark(i, false);
+        cards[motion.from].inert = !back;
+        cards[motion.to].inert = back;
+        if (back && motion.tween.progress() === 0) {
+          motion.tween.kill();
+          motion.settle(i);
+        } else motion.tween.reversed(back);
+      }
+      // Coalesce fast input without speeding up the current transition.
       return;
     }
-    const old = active;
-    const sign = i > old ? 1 : -1;
-    mark(i, false);
-    const out = cards[old],
-      incoming = cards[i];
-    out.inert = true;
-    incoming.hidden = false;
-    incoming.inert = false;
-    incoming.classList.add("crew-front");
-    bios[i].scrollTop = 0;
-    const duration = desktop.matches ? 0.5 : 0.36;
-    const from = sign > 0 ? "inset(100% 0 0 0 round 18px)" : "inset(0 0 100% 0 round 18px)";
-    motion = gsap.timeline({
-      defaults: { ease: "power3.out" },
-      onComplete: () => {
-        out.hidden = true;
-        out.inert = false;
-        incoming.classList.remove("crew-front");
-        clear(old);
-        clear(i);
-        motion = undefined;
-        if (requested !== active) change(requested);
-      },
-    });
-    motion
-      .fromTo(
-        portraits[i],
-        { clipPath: from },
-        { clipPath: "inset(0 0 0 0 round 18px)", duration, ease: "power2.inOut" },
-        0,
-      )
-      .to(bios[old], { opacity: 0, y: -10 * sign, duration: duration * 0.32, ease: "power1.in" }, 0)
-      .fromTo(
-        bios[i],
-        { opacity: 0, y: 16 * sign },
-        { opacity: 1, y: 0, duration: duration * 0.72 },
-        duration * 0.32,
-      );
+    if (i === active) return;
+    const image = portraits[i].querySelector("img");
+    const begin = () => {
+      if (id === requestId && enabled && !signal.aborted) slide(active, i);
+    };
+    // Keep the previous pair intact until the incoming photo is ready to paint.
+    if (image?.src && typeof image.decode === "function") {
+      image.loading = "eager";
+      void image.decode().then(begin, begin);
+    } else begin();
   }
 
   function clear(i: number) {
-    portraits[i].style.removeProperty("clip-path");
-    gsap.set(bios[i], { clearProps: "opacity,transform" });
+    cards[i].style.removeProperty("transform");
+    cards[i].style.removeProperty("opacity");
   }
   function select(i: number) {
     if (!enabled || i < 0 || i >= cards.length) return;
@@ -133,7 +173,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
       window.scrollTo({ top: y, behavior: "instant" });
       ScrollTrigger.update();
     }
-    change(i);
+    if (requested !== i) change(i);
   }
   function follow(self: ScrollTrigger) {
     const pos = self.progress * cards.length;
@@ -144,18 +184,41 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   function reset() {
     trigger?.kill();
     trigger = undefined;
-    motion?.kill();
+    requestId++;
+    entrance?.kill();
+    entrance = undefined;
+    grid.classList.remove("crew-moving");
+    grid.style.removeProperty("height");
+    grid.style.removeProperty("opacity");
+    grid.style.removeProperty("transform");
+    motion?.tween.kill();
     motion = undefined;
     track.style.height = "";
     active = -1;
     cards.forEach((card, i) => {
       card.hidden = false;
       card.inert = false;
-      card.classList.remove("crew-front");
       bios[i].removeAttribute("tabindex");
       clear(i);
     });
   }
+  let revealed = false;
+  const reveal = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting || !enabled || revealed) return;
+    revealed = true;
+    reveal.disconnect();
+    entrance = gsap.fromTo(
+      grid,
+      { y: 58, opacity: 0.32 },
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.78,
+        ease: "power2.out",
+        clearProps: "opacity,transform",
+      },
+    );
+  });
   function configure() {
     const current = requested;
     reset();
@@ -174,6 +237,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
       card.hidden = i !== current;
     });
     mark(current, true);
+    if (!revealed) reveal.observe(grid);
     if (desktop.matches) {
       for (const bio of bios) bio.tabIndex = 0;
       track.style.height = "calc(100svh + " + Math.min(cards.length * 54, 1400) + "svh)";
@@ -233,6 +297,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   signal.addEventListener(
     "abort",
     () => {
+      reveal.disconnect();
       reset();
       track.replaceWith(grid);
     },

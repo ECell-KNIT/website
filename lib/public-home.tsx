@@ -153,8 +153,11 @@ export async function people(alumni: boolean, publishedPeople?: Item[]) {
   const all = publishedPeople ?? (await list("people", published));
   function cards(group: string, msg: string) {
     const members = all.filter((i) => i.d.group === group);
+    // One published alumnus needs a full introduction, without a one-item rail.
+    const feature = group === "Professor in charge" || (alumni && members.length === 1);
+    const roster = group === "Team" ? "council" : alumni && members.length > 1 ? "alumni" : undefined;
     return (
-      <div className="cards" data-roster={group === "Team" ? "council" : undefined}>
+      <div className={feature ? "cards people-feature" : "cards"} data-roster={roster}>
         {members.length
           ? members.map((i) => {
               const d = i.d,

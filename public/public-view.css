@@ -40,8 +40,6 @@ main[data-public] .impact > div { padding-left:16px; border-left:1px solid #494a
 main[data-public] .launch-card { isolation:isolate; position:relative; overflow:hidden; }
 main[data-public] .profile { border-radius:18px; }
 main[data-public] .profile:target { outline:2px solid var(--y); outline-offset:4px; }
-main[data-public="alumni"] .profile:not(.compact) > a { display:block; overflow:hidden; }
-main[data-public="alumni"] .profile small { padding-bottom:12px; border-bottom:1px solid #393a31; }
 main[data-public] .event-card {
   margin-left:clamp(16px,3vw,44px); position:relative; --rail:clamp(12px,2vw,28px);
 }
@@ -93,6 +91,136 @@ main[data-public] .paper :is(input,textarea):focus {
 }
 main[data-public] form[aria-busy=true] .btn { cursor:wait; box-shadow:inset 0 -3px #7a7300; }
 main[data-public="recruitment"] .split > div:first-child { padding-left:20px; border-left:2px solid var(--y); }
+
+/* The faculty introduction and a lone alumnus use the full width of the page. */
+main:is([data-public="team"],[data-public="alumni"]) .inner {
+  padding-top:clamp(36px,3.6vw,60px);
+  display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:clamp(28px,4vw,68px);
+}
+main:is([data-public="team"],[data-public="alumni"]) .inner > * { grid-column:1/-1; min-width:0; }
+main:is([data-public="team"],[data-public="alumni"]) .inner > h1 {
+  grid-column:1; margin:12px 0 0; font-size:clamp(50px,5.3vw,82px);
+}
+main:is([data-public="team"],[data-public="alumni"]) .inner > h1 + :is(h2,p) {
+  grid-column:2; align-self:center; margin:18px 0 0;
+  display:flex; align-items:center; gap:clamp(20px,2.7vw,44px);
+}
+main[data-public="team"] .inner > h2 {
+  display:flex; align-items:center; gap:28px; letter-spacing:-.04em;
+  font-size:clamp(26px,2.2vw,34px); margin:0;
+}
+main[data-public="team"] .inner > h2 + .people-feature { margin-bottom:12px; }
+main[data-public="team"] .inner > h2 + .cards:not(.people-feature),
+main[data-public="team"] .inner > h2 + .crew-track:not(.is-pinned),
+main[data-public="alumni"] .inner > .crew-track:not(.is-pinned) { margin-top:28px; }
+main[data-public="alumni"] .inner > h1 + p { font-size:clamp(16px,1.26vw,19px); }
+main[data-public="team"] .inner > h2:last-of-type::after,
+main:is([data-public="team"],[data-public="alumni"]) .inner > h1 + :is(h2,p)::before {
+  content:""; flex:1; height:1px; min-width:42px;
+  background:linear-gradient(90deg,#393b38 calc(100% - 44px),var(--y) 0);
+}
+main[data-public="team"] .inner > h2:last-of-type::after {
+  background:linear-gradient(90deg,var(--y) 44px,#393b38 0);
+}
+main[data-public="alumni"] .inner > .cards:not(.people-feature) { margin-top:44px; }
+main[data-public] .people-feature {
+  grid-template-columns:minmax(0,1fr); gap:0;
+}
+main[data-public] .people-feature .profile {
+  --portrait:min(85%,378px);
+  position:relative; isolation:isolate; display:grid; align-items:center;
+  grid-template-columns:minmax(0,39fr) minmax(0,55fr); column-gap:6%;
+  padding:clamp(48px,4.3vw,72px) 0;
+  background:none; border:0; border-radius:0; overflow:visible;
+}
+main[data-public] .people-feature .profile + .profile { border-top:1px solid var(--line); }
+.people-feature .profile::before {
+  content:""; position:absolute; z-index:-1; width:52%; aspect-ratio:1; left:-6%; pointer-events:none;
+  background:radial-gradient(circle,#fff44b24,transparent 68%),
+    radial-gradient(#fff6ac27 .9px,transparent 1.1px) center/17px 17px;
+  mask-image:radial-gradient(ellipse,black 28%,transparent 70%);
+}
+.people-feature .profile > :first-child {
+  position:relative; display:grid; place-items:center; justify-self:center;
+  width:var(--portrait); height:auto; aspect-ratio:1; border-radius:50%;
+  border:0; background:radial-gradient(circle at 40% 25%,#30301e,#111212);
+  font-size:clamp(60px,8vw,114px); color:var(--y);
+}
+.people-feature .profile img {
+  position:absolute; inset:0; border-radius:50%; height:100%; width:100%; object-fit:cover;
+}
+.people-feature .profile > :first-child::before,
+.people-feature .profile > :first-child::after {
+  content:""; position:absolute; pointer-events:none; border-radius:50%; inset:-4.5%;
+  background:conic-gradient(from 212deg,var(--y) 0 77deg,#fff5a53b 77deg 224deg,var(--y) 224deg 267deg,#fff5a53b 267deg);
+  mask-image:radial-gradient(closest-side,transparent calc(100% - 2px),black calc(100% - 1.5px));
+}
+.people-feature .profile > :first-child::after {
+  inset:-10%; border-radius:0; mask-image:none;
+  background:radial-gradient(circle at 85.36% 14.64%,var(--y) 4px,transparent 5px),
+    radial-gradient(circle at 6.7% 75%,var(--y) 3px,transparent 4px),
+    radial-gradient(closest-side,transparent calc(100% - 1.5px),#efe9af33 calc(100% - 1px),transparent);
+}
+.people-feature .profile > div:last-child { padding:0; min-width:0; }
+.people-feature .profile small {
+  display:flex; align-items:center; gap:14px; text-transform:uppercase; letter-spacing:.11em;
+  font:600 12px/1.65 monospace; text-wrap:balance;
+}
+.people-feature .profile small::before { content:""; height:2px; width:32px; background:var(--y); flex:none; }
+.people-feature .profile h3 {
+  font-size:clamp(42px,4.8vw,74px); line-height:1.05; letter-spacing:-.055em;
+  margin:15px 0 12px; text-wrap:balance;
+}
+.people-feature .profile p {
+  font-size:clamp(16px,1.26vw,19px); line-height:1.72; margin:22px 0 0; max-width:63ch;
+}
+.people-feature .profile p:empty { display:none; }
+.people-feature .profile h3 + p { color:#eeeeda; font-size:clamp(18px,1.5vw,23px); margin:0; line-height:1.4; }
+.people-feature .profile .textlink {
+  display:inline-flex; align-items:center; gap:9px; margin-top:22px; min-height:44px;
+  border-bottom:1px solid #fff34280; font-weight:600;
+}
+@media (max-width:900px) {
+  main:is([data-public="team"],[data-public="alumni"]) .inner { grid-template-columns:minmax(0,1fr); }
+  main:is([data-public="team"],[data-public="alumni"]) .inner > h1 + :is(h2,p) {
+    grid-column:1; margin-top:22px;
+  }
+  main[data-public="alumni"] .inner > h1 + p::before { display:none; }
+  main[data-public="team"] .inner > h1 + h2 { flex-direction:row-reverse; }
+  main[data-public="team"] .inner > h1 + h2::before { transform:rotate(180deg); }
+  main[data-public] .people-feature .profile {
+    --portrait:min(70%,306px);
+    grid-template-columns:minmax(0,1fr); row-gap:clamp(42px,8vw,58px);
+    padding:clamp(48px,8vw,62px) 0; justify-items:center;
+  }
+  .people-feature .profile::before { top:0; left:auto; width:min(100%,410px); }
+  .people-feature .profile > div:last-child { width:min(100%,600px); }
+  .people-feature .profile small { font-size:11px; letter-spacing:.06em; gap:9px; }
+  .people-feature .profile small::before { width:18px; }
+  .people-feature .profile h3 { font-size:clamp(37px,8.6vw,52px); }
+  .people-feature .profile p { margin-top:16px; }
+}
+/* Give the longer alumni biographies room before they need to scroll. */
+@media (min-width:961px) and (min-height:620px) {
+  .is-pinned .cards[data-roster="alumni"] .profile h3 { font-size:clamp(38px,3.7vw,58px); }
+  .is-pinned .cards[data-roster="alumni"] .profile p { font-size:16px; line-height:1.55; margin-block:12px; }
+}
+@keyframes ec-portrait {
+  from { opacity:.08; transform:translateY(42px) scale(.96); }
+  to { opacity:1; transform:none; }
+}
+@keyframes ec-orbit { from { transform:rotate(-72deg); } to { transform:none; } }
+@keyframes ec-recede { to { transform:translateY(-24px) scale(.94); } }
+@media (prefers-reduced-motion:no-preference) {
+  .people-feature .profile:not(:target) { animation:ec-portrait 840ms cubic-bezier(.22,.72,.2,1); }
+  .people-feature .profile:not(:target) > :first-child::before { animation:ec-orbit 1.15s cubic-bezier(.22,.72,.2,1); }
+  @supports (animation-timeline:view()) {
+    .people-feature:has(> .profile:only-child:not(:target)) {
+      transform-origin:30% 85%; animation:ec-recede linear both;
+      animation-timeline:view(); animation-range:exit 8% exit 90%;
+    }
+  }
+}
 
 /* One portrait frame, a quiet thumbnail rail and the existing profile copy. */
 .crew-track { scroll-margin-top:96px; }

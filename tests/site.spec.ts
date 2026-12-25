@@ -966,3 +966,62 @@ test("public showcase follows published people, motion preferences and direct li
     for (const person of [a, b]) await update(person, { ...person.d, published: "" });
   }
 });
+
+test("faculty and a single alumnus get full introductions, then alumni share the team navigation", async ({
+  page,
+}) => {
+  const alumni = (name: string, published: string) =>
+    add("people", {
+      group: "Alumni",
+      name,
+      post: "President",
+      graduation: "2021",
+      company: "Engineering",
+      bio: "Alumni biography.",
+      published,
+    });
+  const a = await alumni("First Graduate", "yes");
+  const b = await alumni("Second Graduate", "");
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/team");
+    await expect(page.locator(".people-feature .profile").first()).toBeVisible();
+    await page.goto("/alumni");
+    const single = page.locator(".people-feature .profile");
+    await expect(single.locator("h3")).toHaveText("First Graduate");
+    await expect(single.locator("small")).toHaveText("President · 2021");
+    await expect(single.locator(".initial")).toHaveText("FG");
+    await expect(page.locator(".crew-track")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("Second Graduate");
+
+    await update(b, { ...b.d, published: "yes" });
+    await page.reload();
+    const rail = page.getByRole("group", { name: "Alumni", exact: true });
+    await expect(rail.getByRole("button")).toHaveCount(2);
+    const visible = page.locator('[data-roster="alumni"] .profile:visible h3');
+    await rail.getByRole("button", { name: "Second Graduate" }).click();
+    await expect(visible).toHaveText(["Second Graduate"]);
+    await page.keyboard.press("Home");
+    await expect(visible).toHaveText(["First Graduate"]);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await expect(page.locator(".is-pinned")).toHaveCount(0);
+    await rail.getByRole("button", { name: "Second Graduate" }).click();
+    await expect(visible).toHaveText(["Second Graduate"]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(visible).toHaveCount(2);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/alumni#person-" + b.id);
+    await expect(page.locator("#person-" + b.id)).toBeInViewport();
+
+    await update(b, { ...b.d, published: "" });
+    await page.goto("/alumni");
+    await page.reload();
+    await expect(single.locator("h3")).toHaveText("First Graduate");
+    await update(a, { ...a.d, published: "" });
+    await page.reload();
+    await expect(page.locator("main .empty")).toHaveText("No alumni profiles have been published yet.");
+  } finally {
+    for (const person of [a, b]) await update(person, { ...person.d, published: "" });
+  }
+});

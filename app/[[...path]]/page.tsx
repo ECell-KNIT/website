@@ -65,7 +65,10 @@ const read = cache(async (path: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const path = "/" + ((await params).path || []).join("/"),
     { title, item, site } = await read(path);
-  const full = (title || "Page not found") + " · E-Cell KNIT";
+  const full =
+    path === "/"
+      ? "E-Cell KNIT · Entrepreneurship Cell, KNIT Sultanpur"
+      : (title || "Page not found") + " · E-Cell KNIT";
   if (!names[path] && !item) return { title: full, robots: { index: false, follow: false } };
   const description = (
     item?.d.tagline ||
@@ -88,6 +91,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: full,
     description,
+    ...(path === "/" && process.env.GOOGLE_SITE_VERIFICATION
+      ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+      : {}),
     alternates: { canonical: url },
     openGraph: {
       url,
@@ -251,6 +257,35 @@ export default async function Page({ params, searchParams }: Props) {
   return (
     <>
       {surface && <link rel="stylesheet" href="/public-view.css" precedence="public-view" />}
+      {!base && (
+        // Data only, not executed. "<" is escaped so council text cannot close the tag.
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                {
+                  "@type": "WebSite",
+                  name: "E-Cell KNIT",
+                  alternateName: ["ECell KNIT", "Entrepreneurship Cell KNIT Sultanpur"],
+                  url: origin() + "/",
+                },
+                {
+                  "@type": "Organization",
+                  name: "E-Cell KNIT",
+                  alternateName: "Entrepreneurship Cell, KNIT Sultanpur",
+                  url: origin() + "/",
+                  logo: origin() + "/apple-touch-icon.png",
+                  sameAs: [site.contact.instagram, site.contact.linkedin, site.contact.youtube].filter(
+                    Boolean,
+                  ),
+                },
+              ],
+            }).replaceAll("<", "\\u003c"),
+          }}
+        />
+      )}
       <Header v={v} />
       <main id="main" tabIndex={-1} data-public={surface}>
         {q.ok === "1" && (

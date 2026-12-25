@@ -240,10 +240,15 @@ export default async function Page({ params, searchParams }: Props) {
       </section>
     );
   }
+  const surface = !base ? "home" : [
+    "team", "alumni", "events", "ideas", "recruitment", "signin", "startups",
+    "mentors", "sponsors", "blog", "resources", "privacy",
+  ].includes(base) ? base : undefined;
   return (
     <>
+      {surface && <link rel="stylesheet" href="/public-view.css" precedence="public-view" />}
       <Header v={v} />
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} data-public={surface}>
         {q.ok === "1" && (
           <p className="wrap notice" role="status" aria-live="polite">
             Changes saved.

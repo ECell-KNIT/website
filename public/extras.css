@@ -159,9 +159,9 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
 
 .ec-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1.4fr;
+  grid-template-columns: 1.8fr 1fr 1fr 1.25fr;
   gap: 32px;
-  padding: 60px 0 44px;
+  padding: clamp(40px, 4vw, 60px) 0 36px;
 }
 
 .ec-grid .brand {
@@ -194,6 +194,47 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
   outline-offset: 3px;
 }
 
+.ec-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.ec-social-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ec-footer .ec-social a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #424340;
+  color: #ecece7;
+  background: #171816;
+}
+
+.ec-footer .ec-social a:is(:hover, :focus-visible) {
+  background: var(--y);
+  border-color: var(--y);
+  color: var(--bg);
+}
+
+.ec-grid a[href^="mailto:"] {
+  color: #f4f4ed;
+  overflow-wrap: anywhere;
+}
+
+.ec-grid a[href^="mailto:"]:hover { color: var(--y); }
+
 .ec-base {
   display: flex;
   flex-wrap: wrap;
@@ -204,6 +245,9 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
 }
 
 .ec-base a:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   margin-left: auto;
   color: var(--y);
 }
@@ -228,6 +272,13 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
   .ec-grid > div:last-child {
     grid-column: 1 / -1;
   }
+
+  .ec-grid > div:last-child {
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+
+  .ec-base { column-gap: 12px; }
 
   .ec-base > div {
     width: 100%;

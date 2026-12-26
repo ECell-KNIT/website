@@ -179,7 +179,7 @@ test("public mobile pages, dark artwork, metadata, responsive navigation and no 
 test("no JavaScript navigation, anonymous submission and tracking", async ({ browser }) => {
   const p = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 720 } });
   await p.goto("/");
-  await p.getByText("Idea Notebook", { exact: true }).click();
+  await p.locator("header").getByText("Idea Notebook", { exact: true }).click();
   await p.fill('[name="title"]', "Pitch");
   await p.fill("textarea", "x\n" + "a".repeat(2498));
   await submit(p);

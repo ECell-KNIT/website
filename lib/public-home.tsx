@@ -56,11 +56,7 @@ export async function home(v: View) {
           </div>
           <div className="art">
             <canvas aria-label="Decorative light bulb" />
-            <button type="button" className="motion" aria-label="Pause animation" />
           </div>
-          <a className="scroll" href="#about">
-            <b>↓</b> Scroll to explore
-          </a>
         </div>
       </section>
       {event && (

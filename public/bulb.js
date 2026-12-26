@@ -1,7 +1,6 @@
 // Revolve a glass profile around its vertical axis, then project it through a perspective camera.
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
-const control = document.querySelector(".motion");
 const tau = 2 * Math.PI;
 const particles = [];
 const profile = [
@@ -61,7 +60,7 @@ let time = 0,
   target = 0,
   last = 0,
   visible = true;
-let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function point(x, y, z) {
   const depth = z * 0.98 + y * 0.19;
   const scale = 800 / (800 - depth);
@@ -186,16 +185,8 @@ function tick(now) {
 let frame;
 function sync() {
   cancelAnimationFrame(frame);
-  control.setAttribute(
-    "aria-label",
-    paused ? "Play animation" : "Pause animation",
-  );
   tick(performance.now());
 }
-control.onclick = () => {
-  paused = !paused;
-  sync();
-};
 canvas.onpointermove = (e) => {
   target = 0.28 * (e.offsetX / canvas.clientWidth - 0.5);
 };

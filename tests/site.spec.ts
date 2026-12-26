@@ -154,9 +154,7 @@ test("public mobile pages, dark artwork, metadata, responsive navigation and no 
     expect(r?.headers()["content-security-policy"]).toContain("nonce-");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     if (url === "/") {
-      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Play animation");
-      await page.locator(".motion").click();
-      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Pause animation");
+      await expect(page.locator(".hero .scroll, .motion")).toHaveCount(0);
       await page.locator(".questions summary").click();
       await expect(page.locator(".questions p")).toBeVisible();
       await page.locator(".menu").click();
@@ -517,7 +515,7 @@ test("desktop visual shell and unique public navigation", async ({ page }) => {
     expect(footerLinks).toContain("/privacy");
     expect(new Set(footerLinks).size).toBe(footerLinks.length);
     if (url === "/") {
-      await expect(page.locator(".motion")).toHaveAttribute("aria-label", "Play animation");
+      await expect(page.locator(".hero .scroll, .motion")).toHaveCount(0);
       await expect(page.locator("canvas")).toBeVisible();
     }
     if (process.env.REVIEW_DIR && (url === "/" || url === "/ideas"))
@@ -616,7 +614,7 @@ test("no-script validation returns to the right form with text intact and fresh 
   }
   await page.close();
 });
-test("bulb limits per-frame paths and stays still while paused", async ({ page }) => {
+test("bulb limits per-frame paths and stays still with reduced motion", async ({ page }) => {
   await page.addInitScript(() => {
     const p = CanvasRenderingContext2D.prototype;
     const arc = p.arc,
@@ -634,14 +632,14 @@ test("bulb limits per-frame paths and stays still while paused", async ({ page }
       clear.apply(this, args);
     };
   });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  const canvas = page.locator("canvas"),
-    motion = page.locator(".motion");
-  await expect(motion).toHaveAttribute("aria-label", "Play animation");
-  await expect(canvas).toHaveAttribute("data-frames", /\d+/);
-  await motion.click();
+  const canvas = page.locator("canvas");
   await expect.poll(async () => Number(await canvas.getAttribute("data-frames"))).toBeGreaterThan(3);
-  await motion.click();
+  expect(Number(await canvas.getAttribute("data-dots"))).toBeLessThan(3000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(canvas).toHaveAttribute("data-frames", /\d+/);
   const frames = await canvas.getAttribute("data-frames");
   await page.waitForTimeout(150);
   expect(await canvas.getAttribute("data-frames")).toBe(frames);

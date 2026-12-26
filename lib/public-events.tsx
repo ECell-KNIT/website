@@ -6,12 +6,14 @@ import { ist, local } from "./core";
 import { published, studentPrompt } from "./public-shared";
 export async function events(v: View, detail?: Item) {
   const t = local();
-  const items = detail
+  const talks = v.path === "/e-talks";
+  const all = detail
     ? [detail]
     : (v.lists?.events ??
       (await rows(
         sql`select * from records where kind='events' and ${published} order by d->>'starts',pos`,
       )));
+  const items = talks ? all.filter((item) => item.d.etalk === "yes") : all;
   const galleries =
     detail && detail.d.ends <= t
       ? await rows(
@@ -92,7 +94,18 @@ export async function events(v: View, detail?: Item) {
               </svg>
               {d.venue}
             </div>
+            {d.etalk && (
+              <div className="talk-speaker">
+                {!talks && <a className="textlink" href="/e-talks">E-Talks <Arrow /></a>}
+                <strong>{d.speaker}</strong>
+                {d.speakerRole && <span>{d.speakerRole}</span>}
+                {detail && d.speakerBio && <p>{d.speakerBio}</p>}
+              </div>
+            )}
             <p>{d.description}</p>
+            {d.etalk && finished && d.recording && (
+              <a className="textlink" href={d.recording}>Watch on YouTube <Arrow /></a>
+            )}
             {d.teamSize && (
               <p className="notice">
                 Teams of {d.teamSize}
@@ -202,20 +215,51 @@ export async function events(v: View, detail?: Item) {
         <div>
           <div className="label">E-Cell KNIT</div>
           <h1>
-            Events<span>.</span>
+            {talks ? "E-Talks" : "Events"}<span>.</span>
           </h1>
         </div>
-        {!upcoming.length && (
+        {!talks && !upcoming.length && (
           <div className="events-idle">
             <h2>Upcoming events</h2>
             {empty("No events are scheduled right now.")}
           </div>
         )}
       </div>
-      {!!upcoming.length && <h2 className="events-heading">Upcoming events</h2>}
+      {talks && (
+        <div className="talk-intro">
+          <p>Conversations with founders, alumni and industry experts about building products,
+            finding customers and learning from mistakes. Bring your questions.</p>
+          <a className="btn outline" href="#speak">Become a speaker <Arrow /></a>
+        </div>
+      )}
+      {talks && !upcoming.length && <p>The next session will be announced here.</p>}
+      {!!upcoming.length && <h2 className="events-heading">{talks ? "Upcoming sessions" : "Upcoming events"}</h2>}
       {upcoming.map(card)}
-      <h2 className="events-heading">Past events</h2>
-      {past.length ? past.map(card) : empty("The archive will open after the first event.")}
+      {(!talks || past.length > 0) && (
+        <>
+          <h2 className="events-heading">{talks ? "Past sessions" : "Past events"}</h2>
+          {past.length ? past.map(card) : empty("The archive will open after the first event.")}
+        </>
+      )}
+      {talks && (
+        <section className="split talk-proposal" id="speak">
+          <div>
+            <h2>Become a speaker</h2>
+            <p>What did you learn the hard way that you wish someone had explained in college?</p>
+            <p>The council reviews proposals privately and may contact you by email.
+              We’ll ask before publishing your profile.</p>
+            <a className="textlink" href="/ideas/track">Track your proposal <Arrow /></a>
+          </div>
+          <Form v={v} op="speaker" className="panel" button="Send proposal">
+            <small>* required</small>
+            <Field name="speaker" label="Full name" max={120} />
+            <Field name="email" label="Contact email" type="email" max={254} value={v.student?.email} />
+            <Field name="organisation" label="Role and organisation (optional)" max={180} required={false} />
+            <Field name="title" label="Talk topic" max={100} />
+            <Field name="concept" label="What will students learn?" type="area" max={2500} />
+          </Form>
+        </section>
+      )}
     </>
   );
 }

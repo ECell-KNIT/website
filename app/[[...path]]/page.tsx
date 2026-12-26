@@ -157,7 +157,7 @@ export default async function Page({ params, searchParams }: Props) {
   else {
     if (!title) notFound();
     if (path === "/team" || path === "/alumni") body = await people(base === "alumni", lists?.people);
-    else if (base === "events") body = await events(v, item);
+    else if (base === "events" || path === "/e-talks") body = await events(v, item);
     else if (path === "/ideas") body = ideas(v);
     else if (path === "/ideas/track")
       body = (
@@ -170,6 +170,8 @@ export default async function Page({ params, searchParams }: Props) {
       body = (
         <section className="privacy-copy">
           <p>{site.privacy.notice}</p>
+          <p>We keep E-Talks proposals with event ideas for council review and follow-up.
+            We ask separately before publishing a speaker profile.</p>
           <h2>Privacy requests</h2>
           {v.student && site.contact.email && mailEnabled() && (
             <>
@@ -237,7 +239,7 @@ export default async function Page({ params, searchParams }: Props) {
     else notFound();
     body = (
       <section className="wrap inner">
-        {base !== "events" && (
+        {base !== "events" && base !== "e-talks" && (
           <>
             <div className="label">{base === "recruitment" ? "Council recruitment" : "E-Cell KNIT"}</div>
             <h1>
@@ -250,7 +252,7 @@ export default async function Page({ params, searchParams }: Props) {
       </section>
     );
   }
-  const surface = !base ? "home" : [
+  const surface = base === "e-talks" ? "events" : !base ? "home" : [
     "team", "alumni", "events", "ideas", "recruitment", "signin", "startups",
     "mentors", "sponsors", "blog", "resources", "privacy",
   ].includes(base) ? base : undefined;

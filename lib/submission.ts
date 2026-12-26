@@ -22,13 +22,17 @@ export function snapshot(applicant: Student) {
 }
 
 // Store the tracking digest and return the private code only to the submitter.
-export async function submitIdea(fields: Data, applicant?: Student) {
+export async function submitIdea(fields: Data, applicant?: Student, speaker = false) {
   const code = token();
-  const to = fields.email ? email.parse(fields.email) : "";
+  const to = speaker || fields.email ? email.parse(fields.email) : "";
   await add(
     "ideas",
     {
-      title: text(110).parse(fields.title),
+      ...(speaker ? {
+        speaker: text(120).parse(fields.speaker),
+        organisation: text(180, 0).parse(fields.organisation || ""),
+      } : {}),
+      title: speaker ? "E-Talks · " + text(100).parse(fields.title) : text(110).parse(fields.title),
       concept: text(2500).parse(fields.concept),
       email: to,
       status: "Received",
@@ -38,13 +42,13 @@ export async function submitIdea(fields: Data, applicant?: Student) {
   );
   await mail(
     (await settings()).contact.email,
-    "New event idea",
+    speaker ? "New E-Talks speaker proposal" : "New event idea",
     "A new event idea is ready for review. Sign in to the council admin to read it.",
   );
   if (to && (await attempt("idea-confirm:" + to, 3, 900)))
     await mail(
       to,
-      "Idea received",
+      speaker ? "E-Talks proposal received" : "Idea received",
       "Keep this tracking code private: " + code + "\n" + origin() + "/ideas/track",
     );
   return code;

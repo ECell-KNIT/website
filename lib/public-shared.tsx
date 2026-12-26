@@ -5,6 +5,7 @@ export const published = sql`d->>'published'='yes'`;
 export const names: Data = {
   "/": "Entrepreneurship Cell",
   "/events": "Events",
+  "/e-talks": "E-Talks",
   "/team": "Team",
   "/alumni": "Alumni",
   "/ideas": "Idea Notebook",
@@ -17,6 +18,7 @@ export const names: Data = {
   "/sponsors": "Sponsors and partners",
 };
 export const blurbs: Data = {
+  "/e-talks": "Explore founder conversations at KNIT Sultanpur, watch past sessions or propose a talk for students.",
   "/events":
     "Explore upcoming E-Cell KNIT events, find registration links and revisit past sessions in Sultanpur.",
   "/team": "Meet E-Cell KNIT’s professor in charge and the student council, with each member’s role.",

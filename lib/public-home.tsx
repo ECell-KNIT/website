@@ -5,7 +5,7 @@ import { ist, local } from "./core";
 import { published } from "./public-shared";
 export async function home(v: View) {
   const t = local();
-  const [notices, event, faq, counts, past] = await Promise.all([
+  const [notices, event, faq, counts, past, talk] = await Promise.all([
     list("announcements"),
     one(
       sql`select * from records where kind='events' and ${published} and d->>'starts'>=${t} order by d->>'starts',pos limit 1`,
@@ -16,6 +16,9 @@ export async function home(v: View) {
     ),
     rows(sql`select id,kind,d from records where kind='events' and ${published} and d->>'ends'<=${t}
       order by d->>'ends' desc, pos, id limit 2`),
+    one(sql`select id,kind,d from records where kind='events' and ${published} and d->>'etalk'='yes'
+      order by case when d->>'ends'>${t} then d->>'starts' end asc nulls last,
+      d->>'ends' desc, id limit 1`),
   ]);
   // An explicit council value (including "0") wins over automatic attendance data.
   const impact = Object.entries(totals).map(([key, label]) => {
@@ -144,6 +147,18 @@ export async function home(v: View) {
           ))}
         </section>
       )}
+      <section className="wrap talk-feature" aria-labelledby="talk-title">
+        <div>
+          <div className="label">Speaker series</div>
+          <h2 id="talk-title">E-Talks<span>.</span></h2>
+          {talk ? (
+            <a className="textlink" href={"/events/" + talk.d.slug}>
+              {talk.d.title} · {talk.d.speaker} · {ist(talk.d.starts, { dateStyle: "medium" })} <Arrow />
+            </a>
+          ) : <p>How did you find your first customer? What did you get wrong? Share your story with KNIT students.</p>}
+        </div>
+        <a className="btn outline" href={talk ? "/e-talks" : "/e-talks#speak"}>{talk ? "Explore E-Talks" : "Become a speaker"} <Arrow /></a>
+      </section>
       {past.length > 0 && (
         <section className="wrap home-archive">
           <h2>Past events<span>.</span></h2>

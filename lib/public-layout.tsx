@@ -29,7 +29,7 @@ export function Header({ v }: { v: View }) {
                 <details className="more">
                   <summary>More</summary>
                   <div>
-                    {["/startups", "/mentors", "/resources", "/blog", "/sponsors"].map((p) =>
+                    {["/e-talks", "/startups", "/mentors", "/resources", "/blog", "/sponsors"].map((p) =>
                       link(p, names[p]),
                     )}
                     {v.student && link("/connect", "Co-founder finder")}
@@ -70,6 +70,7 @@ export function Footer({ v }: { v: View }) {
           <div>
             <strong>Community</strong>
             <a href="/events">Events</a>
+            <a href="/e-talks">E-Talks</a>
             <a href="/team">Team</a>
             <a href="/alumni">Alumni</a>
             <a href="/recruitment">Join the council</a>

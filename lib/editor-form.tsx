@@ -217,6 +217,8 @@ export async function editor(v: View, k: string, item?: Item) {
       );
     }),
   );
+  const talkFields = new Set(["etalk", "speaker", "speakerRole", "speakerBio", "recording"]);
+  const isTalkField = (field: (typeof fields)[number]) => talkFields.has(String(field.key));
   const gallery = k === "events" && item ? await list("gallery", sql`parent=${item.id}`) : [];
   const readOnlyReport = k === "events" && !edit ? decodeReport(d) : undefined;
   const transition: Record<string, string> = {
@@ -245,7 +247,15 @@ export async function editor(v: View, k: string, item?: Item) {
           button={k === "rounds" && !item ? "Save draft" : "Save changes"}
         >
           <small>* required</small>
-          <section data-controller={controller(k)}>{fields}</section>
+          <section data-controller={controller(k)}>
+            {k === "events" ? fields.filter((field) => !isTalkField(field)) : fields}
+          </section>
+          {k === "events" && (
+            <details open={Boolean(d.etalk || retry?.get("etalk"))}>
+              <summary>E-Talks speaker and recording</summary>
+              {fields.filter(isTalkField)}
+            </details>
+          )}
           {k === "rounds" && (
             <>
               <h3>Posts</h3>

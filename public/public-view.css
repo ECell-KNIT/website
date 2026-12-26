@@ -488,3 +488,16 @@ main[data-public="ideas"] .split > div:first-child p { max-width:42ch; }
   .public-empty svg { width:36px; height:36px; padding:12px; border-radius:16px; }
   .home-archive a:has(img) { grid-template-columns:minmax(0,1fr); gap:12px; }
 }
+
+/* E-Talks uses the shared event cards and registration flow. */
+.talk-feature, .talk-intro {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:20px; padding-block:clamp(28px,4vw,60px); overflow-wrap:anywhere;
+}
+.talk-feature, .talk-proposal { border-top:1px solid #ffffff26; }
+.talk-feature h2 { margin:10px 0 16px; }
+.talk-intro p, .talk-feature p { max-width:62ch; margin:0; }
+.talk-speaker { display:grid; gap:5px; margin:18px 0; overflow-wrap:anywhere; }
+.talk-speaker strong { font-size:1.2rem; }
+.talk-proposal { margin-top:48px; padding-top:36px; scroll-margin-top:100px; }
+.talk-proposal > * { min-width:0; }

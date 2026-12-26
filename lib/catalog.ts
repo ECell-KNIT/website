@@ -122,6 +122,11 @@ export const catalog: Record<string, Spec[]> = {
     date("starts", "Start"),
     date("ends", "End"),
     ["venue", "Venue"],
+    ["etalk", "Include in E-Talks", "checkbox"],
+    ["speaker", "E-Talks speaker", "text?", 120, "Required for a published E-Talk. Publish only with permission."],
+    ["speakerRole", "Designation and organisation", "text?", 180],
+    ["speakerBio", "Speaker bio", "area?", 600],
+    ["recording", "YouTube recording", "url?", 2048, "Shown only after the E-Talk ends, alongside any gallery."],
     description,
     ["mode", "Registration", ["None", "Internal", "External"]],
     [
@@ -387,6 +392,20 @@ export function validate(kind: string, fields: Data, options: string[]) {
     }
   }
   if (data.starts && data.ends) check(data.starts < data.ends, "Choose an end after the start.", 400);
+  if (kind === "events" && data.etalk) {
+    check(!data.published || data.speaker, "Enter the speaker’s name before publishing an E-Talk.", 400);
+    if (data.recording) {
+      const url = new URL(data.recording);
+      const video = url.hostname === "youtu.be" ? url.pathname.slice(1)
+        : ["www.youtube.com", "youtube.com", "m.youtube.com"].includes(url.hostname)
+          ? url.pathname === "/watch" ? url.searchParams.get("v")
+            : url.pathname.match(/^\/(?:live|shorts|embed)\/([^/]+)$/)?.[1]
+          : "";
+      check(url.protocol === "https:" && /^[a-zA-Z0-9_-]{11}$/.test(video || ""),
+        "Enter a YouTube video link.", 400);
+      data.recording = "https://www.youtube.com/watch?v=" + video;
+    }
+  }
   if (kind === "events" && data.teamSize) {
     check(
       /^(?:[2-9]|1[0-2])$/.test(data.teamSize) && Number(data.capacity) % Number(data.teamSize) === 0,

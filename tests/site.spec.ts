@@ -89,6 +89,7 @@ test("public pages pass automated WCAG A and AA checks", async ({ page }) => {
     "/",
     "/events",
     "/events/demo-workshop",
+    "/e-talks",
     "/ideas",
     "/signin",
     "/team",
@@ -133,6 +134,7 @@ test("public mobile pages, dark artwork, metadata, responsive navigation and no 
     "/",
     "/events",
     "/events/demo-workshop",
+    "/e-talks",
     "/team",
     "/alumni",
     "/ideas",
@@ -1074,4 +1076,58 @@ test("remembered student can reopen, rotate, revoke another device and sign out"
   } finally {
     await reopened.close();
   }
+});
+
+test("E-Talks separates sessions and privately accepts guest speaker proposals", async ({ page }) => {
+  const talk = {
+    title: "First customers", description: "A founder conversation", venue: "Hall",
+    speaker: "Guest founder", speakerRole: "Founder, Example", etalk: "yes",
+    recording: "https://www.youtube.com/watch?v=example1234",
+    starts: local(Date.now() + 3600000), ends: local(Date.now() + 7200000),
+    mode: "None", published: "yes",
+  };
+  await add("events", { ...talk, slug: "first-customers" });
+  await add("events", { ...talk, slug: "hidden-talk", title: "Hidden talk", published: "" });
+  await add("events", { ...talk, slug: "early-sales", title: "Early sales",
+    starts: local(Date.now() - 7200000), ends: local(Date.now() - 3600000) });
+  await page.goto("/");
+  await expect(page.locator(".talk-feature")).toContainText("Guest founder");
+  await page.goto("/e-talks");
+  await expect(page.locator(".event-card")).toHaveCount(2);
+  await expect(page.locator("main")).not.toContainText("Hidden talk");
+  await expect(page.getByText("Watch on YouTube")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.fill('[name="speaker"]', "Private applicant");
+  await page.fill('[name="email"]', "guest@example.org");
+  await page.fill('[name="title"]', "Product interviews");
+  await page.fill('[name="concept"]', "How to ask better questions");
+  await submit(page);
+  await expect(page.locator("h2")).toContainText("Speaker proposal received");
+  const proposal = await one(sql`select * from records where kind='ideas' and d->>'speaker'='Private applicant'`);
+  expect(proposal?.d.title).toBe("E-Talks · Product interviews");
+  await page.goto("/e-talks");
+  await expect(page.locator("main")).not.toContainText("Private applicant");
+});
+
+test("E-Talks admin can turn an ordinary event into a published session", async ({ page }) => {
+  const { session } = await import("../lib/auth");
+  const operator = await one(sql`select id from admins where username='operator'`);
+  const cookie = await session("", "admin", operator!.id);
+  await page.context().addCookies([
+    { name: "sid", value: cookie.split(";")[0].slice(4), url: process.env.ORIGIN! },
+  ]);
+  const event = await add("events", {
+    title: "Founders in hardware", slug: "founders-in-hardware", description: "Rapid prototyping",
+    venue: "Campus", mode: "None", published: "yes",
+    starts: local(Date.now() - 7200000), ends: local(Date.now() - 3600000),
+  });
+  await page.goto("/admin/events/" + event.id);
+  await page.getByText("E-Talks speaker and recording", { exact: true }).click();
+  await page.check('[name="etalk"]');
+  await page.fill('[name="speaker"]', "Hardware founder");
+  await page.fill('[name="recording"]', "https://youtu.be/example1234");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect.poll(async () => (await get("events", event.id))?.d.etalk).toBe("yes");
+  await page.goto("/e-talks");
+  await expect(page.locator("main")).toContainText("Hardware founder");
 });

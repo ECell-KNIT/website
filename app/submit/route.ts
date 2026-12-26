@@ -21,6 +21,7 @@ const rates: Record<string, number> = {
   squad: 25,
   pitch: 12,
   idea: 120,
+  speaker: 12,
   apply: 600,
   magic: 1200,
   redeem: 2400,
@@ -134,11 +135,13 @@ export async function POST(request: Request) {
         check(identity.admin);
         return manage(identity.admin, parts, fields, form);
       }
-      if (action === "idea") {
-        const code = await submitIdea(fields, student);
+      if (action === "idea" || action === "speaker") {
+        const speaker = action === "speaker";
+        const code = await submitIdea(fields, student, speaker);
         return plain(
           200,
-          "Idea received. Thanks for sharing it with the council. Save this tracking code now. It is shown once. " +
+          (speaker ? "Speaker proposal received. " : "Idea received. Thanks for sharing it with the council. ") +
+            "Save this tracking code now. It is shown once. " +
             code,
           "/ideas/track",
         );

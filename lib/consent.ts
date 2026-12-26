@@ -11,6 +11,7 @@ export const privacyRequests = [
 const purposes: Record<string, string> = {
   magic: "use my email for sign-in codes and account access",
   profile: "store my name and student details to manage my E-Cell account",
+  speaker: "review my E-Talks proposal and contact me about the session",
   idea: "review my idea and use any email I provide to follow up",
   subscribe: "send me newsletter emails after I confirm my subscription",
   register: "use my student details for registration, attendance and certificate verification",

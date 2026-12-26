@@ -140,6 +140,11 @@ describe("validation", () => {
       link: "https://example.org",
     };
     expect(validate("events", e, [])).not.toHaveProperty("link");
+    const talk = { ...e, etalk: "yes", published: "yes", speaker: "Guest" };
+    expect(() => validate("events", { ...talk, speaker: "" }, [])).toThrow();
+    expect(() => validate("events", { ...talk, recording: "https://example.org" }, [])).toThrow();
+    expect(validate("events", { ...talk, recording: "https://youtu.be/example1234" }, []).recording)
+      .toBe("https://www.youtube.com/watch?v=example1234");
     expect(() => validate("events", { ...e, registerUntil: e.ends }, [])).toThrow();
     expect(validate("events", { ...e, registerUntil: e.starts }, []).registerUntil).toBe(e.starts);
     expect(() => validate("events", { ...e, mode: "External", link: "javascript:bad" }, [])).toThrow();

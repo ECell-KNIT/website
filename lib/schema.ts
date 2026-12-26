@@ -1,3 +1,4 @@
+import { certificateLayoutSchema } from "./certificate-layout";
 import { questionsSchema } from "./registration-fields";
 import { z } from "zod";
 import { datetime } from "./core";
@@ -80,6 +81,8 @@ export const schemas: Record<string, z.ZodType> = {
       starts: date,
       ends: date,
       registrationForm: encoded(questionsSchema).optional(),
+      certificateTemplate: media.optional(),
+      certificateLayout: encoded(certificateLayoutSchema).optional(),
       teamSize: string.regex(/^(?:[2-9]|1[0-2])?$/).optional(),
       registerUntil: optionalDate,
       venue: required,

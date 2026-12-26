@@ -28,7 +28,7 @@ export async function register(eventId: string, student: Student, form = new For
     eventId,
   );
   await savePresentation(registration.id, response.deck);
-  if (status === "Confirmed") await confirmSeat(registration);
+  if (status === "Confirmed") await confirmSeat(registration, event);
   else
     await mail(
       student.email,
@@ -450,7 +450,7 @@ async function squad(key: string, action: string, fields: Data, u: Student, form
     );
     if (m.d.presentation)
       await rows(sql`update registration_decks set record_id=${entry.id} where record_id=${m.id}`);
-    await confirmSeat(entry);
+    await confirmSeat(entry, e, group.map(m => m.d.name));
   }
   await rows(sql`delete from records where parent=${key} and kind='rosters' and d->>'code'=${code}`);
 }

@@ -35,7 +35,7 @@ export async function cleanup(dry = false, repair = false) {
     await lock("files");
     if (databaseMedia()) {
       check(!repair, "Filesystem thumbnail repair is unavailable for database media.");
-      const unused = sql`not exists (select 1 from records r where m.name in (r.d->>'photo',r.d->>'thumb',r.d->>'pdf',r.d->>'pendingPdf'))`;
+      const unused = sql`not exists (select 1 from records r where m.name in (r.d->>'photo',r.d->>'thumb',r.d->>'pdf',r.d->>'pendingPdf',r.d->>'certificateTemplate'))`;
       return (
         await rows(
           dry
@@ -49,7 +49,7 @@ export async function cleanup(dry = false, repair = false) {
     const names = new Set<string>();
     let n = 0;
     for (const i of await rows(
-      sql`select * from records where d ?| array['photo','thumb','pdf'] for update`,
+      sql`select * from records where d ?| array['photo','thumb','pdf','certificateTemplate'] for update`,
     )) {
       if (
         repair &&
@@ -68,7 +68,7 @@ export async function cleanup(dry = false, repair = false) {
         await update(i, { ...i.d, ...data });
         n++;
       }
-      for (const k of ["photo", "thumb", "pdf"]) if (i.d[k]) names.add(i.d[k]);
+      for (const k of ["photo", "thumb", "pdf", "certificateTemplate"]) if (i.d[k]) names.add(i.d[k]);
     }
     if (!repair)
       for (const f of await readdir(root())) {

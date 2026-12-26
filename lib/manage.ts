@@ -1,3 +1,5 @@
+import { issuedCount, eventRegistrations, registrationData } from "./event-registrations";
+import { saveCertificateImage, layoutFromFields } from "./certificate";
 import { registrationSpec } from "./registration";
 import { reportFromForm, reportFromSections } from "./event-report";
 import { pdfEnvelope } from "./pdf-upload";
@@ -11,7 +13,7 @@ import { check, local, sections, id, text, ist, sign, origin } from "./core";
 import { sql, rows, one, get, update, add, list, lock, type Item, type Admin, type Data } from "./db";
 import { exportRows } from "./admin-page";
 import { inTransaction } from "./db";
-import { mail, queueBroadcast } from "./mail";
+import { mail, queueBroadcast, queueEventMail } from "./mail";
 import { photo, file, pdf, store } from "./media";
 import {
   registrationOpen,
@@ -38,6 +40,7 @@ export const csvCell = (value: string) =>
 export function csv(items: Item[], currentYears = new Map<string, string>()) {
   const answers = (record: Item): Data => JSON.parse(record.d.answers || "{}");
   const prompts = [...new Set(items.flatMap((record) => Object.keys(answers(record))))];
+  const presentation = items.some(record => ["attendance", "rosters"].includes(record.kind));
   const line = (cells: string[]) => cells.map((value) => csvCell(value || "")).join(",");
   const out = [
     line([
@@ -51,6 +54,7 @@ export function csv(items: Item[], currentYears = new Map<string, string>()) {
       "Team",
       "Round or event",
       "Status",
+      ...(presentation ? ["Presentation (admin link)"] : []),
       ...prompts,
       "Created (IST)",
       "Attendance time (IST)",
@@ -71,6 +75,7 @@ export function csv(items: Item[], currentYears = new Map<string, string>()) {
         data.team,
         data.title,
         data.status,
+        ...(presentation ? [data.presentation ? origin() + "/download/" + record.id + "?deck=1" : ""] : []),
         ...prompts.map((prompt) => (Object.hasOwn(responses, prompt) ? responses[prompt] : "")),
         ist(record.created),
         data.checked ? ist(data.checked) : "",
@@ -99,11 +104,20 @@ export const galleryBadge = (event: Item, photoEntry: Item) =>
 // Bind the ticket to a single registration and its random secret.
 export const ticket = (record: Item) =>
   record.id + "." + sign("ticket:" + record.id + ":" + record.d.ticket);
-export async function confirmSeat(registration: Item) {
+export async function confirmSeat(registration: Item, event: Item, members: string[] = []) {
+  const d = registration.d;
   await mail(
     registration.d.email,
     "Registration confirmed",
-    registration.d.title + "\nShow the attached QR ticket at check-in. Your dashboard also has a copy.",
+    ["Hi " + d.name + ",", "", "Your registration is confirmed for " + d.title + ".",
+      d.team ? "Team: " + d.team : "Registration: Individual",
+      d.role ? "Role: " + d.role : "",
+      members.length ? "Team members: " + members.join(", ") : "",
+      "When: " + ist(event.d.starts) + " – " + ist(event.d.ends),
+      "Venue: " + event.d.venue, "",
+      "Your personal admission QR is attached. Show it at check-in (opens two hours before the event).",
+      "View registration and ticket: " + origin() + "/dashboard",
+      "", "E-Cell KNIT Sultanpur"].filter(Boolean).join("\n"),
     { ticket: ticket(registration) },
   );
 }
@@ -125,7 +139,7 @@ export async function promote(eventId: string, seats = 1) {
       and d->>'status'='Waitlisted' order by created,pos,id limit ${seats} for update`,
   );
   for (const registration of waiting)
-    await confirmSeat(await update(registration, { ...registration.d, status: "Confirmed" }));
+    await confirmSeat(await update(registration, { ...registration.d, status: "Confirmed" }), event);
 }
 
 // Only the holder of this signed subscription link can opt out.
@@ -183,6 +197,80 @@ export async function manage(
       if (member) years.set(student.id, member.alumni ? "Alumni" : String(member.year || ""));
     }
     return csv(items, years);
+  }
+  if (action === "event-export") {
+    check(kind === "attendance" && can(admin, kind, "export"));
+    const event = await get("events", id.parse(key));
+    check(event);
+    const items = (await eventRegistrations(event)).map(row => ({ ...row, d: registrationData(row, event) }));
+    const sheet = csv(items);
+    const headers = new Headers(sheet.headers);
+    headers.set("Content-Disposition", 'attachment; filename="' + event.d.slug + '-registrations.csv"');
+    return new Response("\uFEFF" + await sheet.text(), {headers});
+  }
+  if (action === "remove-registration") {
+    check(kind === "attendance" && admin.role === "director" && can(admin, kind, "delete"));
+    const record = await one<Item>(sql`select * from records where id=${id.parse(key)} and kind in ('attendance','rosters')`);
+    check(record?.parent && fields.confirmDelete === "DELETE", "Type DELETE to confirm removal.");
+    const event = await get("events", record.parent, true);
+    check(event);
+    const current = await get(record.kind, record.id, true);
+    check(current && String(current.revision) === revision, "Registration changed. Reload.", 409);
+    const group = await rows<Item>(sql`select * from records where parent=${event.id} and kind=${current.kind}
+      and ${current.kind === "rosters" ? sql`d->>'code'=${current.d.code}`
+        : current.d.team ? sql`d->>'team'=${current.d.team}` : sql`id=${current.id}`} for update`);
+    check(group.length > 0);
+    for (const member of group) {
+      if (fields.notify === "yes") {
+        const recipient = member.d.email || (await one<{email:string}>(sql`select email from students where id=${member.owner}`))?.email;
+        if (recipient) await mail(recipient, "Registration cancelled",
+          "Your registration for " + event.d.title + (member.d.team ? " (team " + member.d.team + ")" : "") +
+          " was removed by the E-Cell council. Any issued ticket or certificate is no longer valid.");
+      }
+      await rows(sql`delete from records where id=${member.id}`);
+    }
+    if (!event.d.teamSize && current.kind === "attendance" && current.d.status === "Confirmed") await promote(event.id);
+    await rows(sql`insert into activity(staff,section,action) values(${admin.id},'attendance',${"Removed registration group " + current.id + " (" + group.length + ")"})`);
+    return { to: "/admin/attendance/teams?parent=" + event.id };
+  }
+  if (action === "delete-event-data") {
+    check(kind === "events" && admin.role === "director" && can(admin, kind, "delete"));
+    const event = await get("events", id.parse(key), true);
+    check(event && String(event.revision) === revision, "Event changed. Reload.", 409);
+    check(fields.confirmDelete === "DELETE " + event.d.slug, "Type DELETE followed by the event slug.");
+    const registrations = await eventRegistrations(event);
+    if (fields.notify === "yes") await queueEventMail("Event cancelled", registrations.flatMap(member => {
+      const to = member.d.email || member.accountEmail;
+      return to ? [{ to, body: event.d.title + " has been removed by the E-Cell council. Tickets and issued certificates are no longer valid." }] : [];
+    }));
+    // Unlink independently submitted ideas rather than deleting their authors' work.
+    await rows(sql`update records set parent=null,
+      d=case when d->>'status'='Scheduled' then d||'{"status":"Shortlisted"}'::jsonb else d end,
+      revision=revision+1 where parent=${event.id} and kind='ideas'`);
+    await rows(sql`delete from records where parent=${event.id} and kind in ('attendance','rosters','gallery')`);
+    await rows(sql`delete from records where id=${event.id}`);
+    await rows(sql`insert into activity(staff,section,action) values(${admin.id},'events',${"Deleted event " + event.id + " with " + registrations.length + " registration records"})`);
+    return { to };
+  }
+  if (action === "certificate-template") {
+    check(kind === "events" && admin.role === "director" && can(admin, kind, "edit"));
+    const event = await get("events", id.parse(key), true);
+    check(event && String(event.revision) === revision, "Event changed. Reload.", 409);
+    check(!(await issuedCount(event.id)), "The certificate design is locked after the first certificate is issued.", 409);
+    const data = { ...event.d };
+    await lock("files");
+    if (fields.removeTemplate === "yes") {
+      delete data.certificateTemplate;
+      delete data.certificateLayout;
+    } else {
+      const upload = file(form, "certificateImage");
+      if (upload) data.certificateTemplate = await saveCertificateImage(upload);
+      check(data.certificateTemplate, "Upload a Canva certificate image first.");
+      data.certificateLayout = layoutFromFields(fields);
+    }
+    await update(event, data);
+    await rows(sql`insert into activity(staff,section,action) values(${admin.id},'events','Certificate template updated')`);
+    return { to: "/admin/events/" + event.id };
   }
   check(kind !== "jobs");
   if (kind === "rounds") await lock("rounds");
@@ -251,6 +339,27 @@ export async function manage(
     await update(registration, { ...registration.d, status: "Attended", checked: local() });
     return { to: to + "/scan?parent=" + key + "&ok=1" };
   }
+  if (action === "release") {
+    check(admin.role === "director" && kind === "attendance" && can(admin, kind, "edit"), "Only directors can release certificates.", 403);
+    const candidate = await get("attendance", id.parse(key));
+    check(candidate?.parent);
+    const event = await get("events", candidate.parent, true);
+    const item = await get("attendance", candidate.id, true);
+    check(event && item && String(item.revision) === revision && item.d.status === "Attended", "Attendance changed. Reload.", 409);
+    check(event.d.ends <= local(), "The event has not ended.", 400);
+    const issued = await rows<Item>(
+      sql`update records set d=d||jsonb_build_object('certificate',replace(gen_random_uuid()::text,'-','')),revision=revision+1
+      where kind='attendance' and parent=${event.id} and d->>'status'='Attended' and not (d ? 'certificate') returning *`,
+    );
+    await queueEventMail("Participation certificate", issued.map(member => ({
+      to: member.d.email,
+      body: "Hi " + member.d.name + ",\n\nYour certificate for " + member.d.title +
+        " is ready. The PDF is attached.\nCertificate ID: " + member.d.certificate +
+        "\nVerify: " + origin() + "/verify/" + member.d.certificate + "\nDashboard: " + origin() + "/dashboard",
+      certificate: { id: member.id, code: member.d.certificate },
+    })));
+    return { to: to + "?parent=" + event.id };
+  }
   const item = key === "new" ? undefined : await get(kind, id.parse(key), true);
   if (key !== "new")
     check(
@@ -283,16 +392,6 @@ export async function manage(
     delete data.checked;
     await update(item, { ...data, status: "Confirmed" });
     return { to: to + "?parent=" + item.parent };
-  }
-  if (action === "release") {
-    check(admin.role === "director", "Only directors can release certificates.", 403);
-    check(kind === "attendance" && item && item.d.status === "Attended");
-    const event = await get("events", item.parent!);
-    check(event && event.d.ends <= local(), "The event has not ended.", 400);
-    await rows(
-      sql`update records set d=d||jsonb_build_object('certificate',replace(gen_random_uuid()::text,'-','')),revision=revision+1 where kind='attendance' and parent=${event.id} and d->>'status'='Attended' and not (d ? 'certificate') returning kind,d`,
-    );
-    return { to: to + "?parent=" + event.id };
   }
   if (action === "send") {
     allowed("export");
@@ -349,6 +448,8 @@ export async function manage(
   }
   const data = validate(kind, fields, branches(await settings()));
   if (kind === "events") {
+    if (item?.d.certificateTemplate) data.certificateTemplate = item.d.certificateTemplate;
+    if (item?.d.certificateLayout) data.certificateLayout = item.d.certificateLayout;
     if (data.mode === "Internal") {
       const spec = registrationSpec(fields.registrationForm ?? item?.d.registrationForm ?? "[]");
       if (spec) data.registrationForm = spec;

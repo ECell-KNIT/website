@@ -49,7 +49,7 @@
         e.preventDefault();
         return;
       }
-      if (form.elements._op?.value.startsWith("admin:export:")) return;
+      if (form.elements._op?.value.startsWith("admin:export:") || form.elements._op?.value.startsWith("admin:event-export:")) return;
       form.setAttribute("aria-busy", "true");
       for (const btn of form.querySelectorAll("button[type=submit]")) btn.disabled = true;
     });

@@ -1,3 +1,4 @@
+import { EventOperations } from "./event-operations";
 import { questions as registrationQuestions } from "./registration-fields";
 import { RegistrationBuilder } from "./registration-builder";
 import { EventReportEditor } from "./event-report-editor";
@@ -331,6 +332,7 @@ export async function editor(v: View, k: string, item?: Item) {
           )}
         </Form>
       )}
+      {item && k === "events" && <EventOperations v={v} event={item} />}
       <div className="actions">
         {item &&
           k === "attendance" &&
@@ -356,6 +358,7 @@ export async function editor(v: View, k: string, item?: Item) {
           !isSetting(k) &&
           can(a, k, "delete") &&
           !["attendance", "reports"].includes(k) &&
+          !(k === "events" && a.role === "director") &&
           action("delete", "Delete entry", true)}
       </div>
     </>

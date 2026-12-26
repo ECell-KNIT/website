@@ -11,7 +11,7 @@ test.beforeAll(async () => {
   if (!new URL(process.env.DATABASE_URL!).pathname.endsWith("_test"))
     throw Error("Requires _test database");
   await pool.query(
-    "truncate records,students,admins,jobs,buckets,receipts,challenges,subscribers restart identity cascade",
+    "truncate records,students,admins,jobs,buckets,receipts,challenges,subscribers,media_files restart identity cascade",
   );
   await demo(true);
   await rows(
@@ -1168,4 +1168,48 @@ test("admin builds an internal form and a student registers from the event card"
     await page.goto("/admin/attendance/"+row!.id);
     await expect(page.locator("main")).toContainText("9876543210");
   } finally { await p.close(); }
+});
+
+test("director places a Canva certificate and manages event teams from their overview", async ({page, request}) => {
+  const {session} = await import("../lib/auth");
+  const sharp = (await import("sharp")).default;
+  const {readFile} = await import("node:fs/promises");
+  const operator = await one(sql`select id from admins where username='operator'`);
+  const cookie = await session("", "admin", operator!.id);
+  await page.context().addCookies([{name:"sid",value:cookie.split(";")[0].slice(4),url:process.env.ORIGIN!}]);
+  const event = await add("events", {
+    title:"Canva lab",slug:"canva-lab",description:"Workshop",venue:"Hall",mode:"Internal",capacity:"4",teamSize:"2",published:"yes",
+    starts:local(Date.now()+3600000),ends:local(Date.now()+7200000),
+  });
+  const person = await one(sql`insert into students(email,name,roll,branch,year) values('canvalab@example.org','Pending Captain','CANVALAB','CSE',2) returning id`);
+  await add("rosters",{team:"Circuit",role:"Captain",name:"Pending Captain",code:"testcode0001",answers:'{"Idea":"Smart irrigation"}'}, person!.id,event.id);
+  await page.goto("/admin/events/"+event.id);
+  await page.getByText("Certificate template",{exact:true}).click();
+  const image = await sharp({create:{width:1200,height:840,channels:3,background:"#f7f5ef"}}).png().toBuffer();
+  await page.locator('[name="certificateImage"]').setInputFiles({name:"canva.png",mimeType:"image/png",buffer:image});
+  await expect(page.locator(".certificate-canvas")).toBeVisible();
+  await page.getByRole("button",{name:"Place name",exact:true}).click();
+  const box = await page.locator(".certificate-canvas").boundingBox();
+  await page.locator(".certificate-canvas").click({position:{x:box!.width*0.5,y:box!.height*0.4}});
+  await page.getByRole("button",{name:"Save certificate template"}).click();
+  await expect.poll(async () => (await get("events",event.id))?.d.certificateTemplate).toBeTruthy();
+  const preview = await page.request.get("/download/"+event.id+"?certificate-preview=1");
+  expect(preview.status()).toBe(200);
+  expect((await preview.body()).subarray(0,5).toString()).toBe("%PDF-");
+  expect((await request.get("/download/"+event.id+"?certificate-background=1")).status()).toBe(404);
+  await page.getByRole("link",{name:"Registrations and teams",exact:true}).click();
+  await expect(page.locator(".event-reg-stats")).toContainText("Pending teams");
+  await page.locator(".event-team > summary").click();
+  await expect(page.locator(".event-team")).toContainText("Smart irrigation");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button",{name:"Download registration sheet (CSV)"}).click();
+  const file = await download;
+  const csv = await readFile((await file.path())!,"utf8");
+  expect(csv).toContain("Pending team");
+  expect(csv).toContain("Smart irrigation");
+  await page.locator(".event-team .dangerous summary").click();
+  await page.locator('.event-team [name="confirmDelete"]').fill("DELETE");
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Remove team",exact:true}).click();
+  await expect(page.locator("main")).toContainText("No registrations yet.");
 });

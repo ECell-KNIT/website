@@ -524,7 +524,7 @@ main[data-public="ideas"] .split > div:first-child p { max-width:42ch; }
 
 /* Alumni directory: keep the picker visible while the profile changes. */
 .alumni-bar:not([hidden]) {
-  display:grid; grid-template-columns:minmax(0,1fr) auto auto auto;
+  display:grid; grid-template-columns:minmax(0,1fr);
   gap:10px; align-items:center; padding-block:8px 16px;
   border-bottom:1px solid var(--line); min-width:0;
 }
@@ -547,12 +547,6 @@ main[data-public="ideas"] .split > div:first-child p { max-width:42ch; }
 .alumni-bar .crew-button[aria-pressed=true] :is(img,b) {
   box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--y);
 }
-.alumni-bar [role=status] { color:var(--muted); font:14px monospace; margin-inline:12px; white-space:nowrap; }
-.alumni-bar > button {
-  width:44px; height:44px; border:1px solid #64655e; border-radius:50%;
-  padding:0; background:none; color:inherit; font:24px/1 sans-serif;
-}
-.alumni-bar > button:is(:hover,:focus-visible) { color:var(--bg); background:var(--y); }
 main[data-public="alumni"] .profile .textlink { display:inline-flex; align-items:center; gap:7px; }
 main[data-public="alumni"] .profile img { object-position:50% 15%; }
 .alumni-track.is-showcase .profile > :first-child {
@@ -574,9 +568,8 @@ main[data-public="alumni"] .profile img { object-position:50% 15%; }
 .alumni-track.is-pinned .profile > div:last-child { max-height:100%; padding:8px; }
 .alumni-track.is-pinned .profile p { max-width:64ch; }
 @media(max-width:960px),(max-height:619px) {
-  .alumni-bar:not([hidden]) { grid-template-columns:1fr auto auto; padding:0 0 12px; margin-bottom:22px; }
+  .alumni-bar:not([hidden]) { padding:0 0 12px; margin-bottom:22px; }
   .alumni-bar .crew-rail { grid-column:1/-1; }
   .alumni-bar .crew-button { width:68px; }
-  .alumni-bar [role=status] { margin-left:0; }
   .alumni-track.is-showcase .profile > :first-child { width:min(100%,46svh); }
 }

@@ -1,3 +1,4 @@
+import { RegistrationInputs } from "./registration-inputs";
 import { publicReport } from "./event-report";
 import { EventReportDetail, EventReportPreview } from "./public-event-report";
 import { Arrow, type View, Form, Field, empty, image, when } from "./ui";
@@ -14,6 +15,8 @@ export async function events(v: View, detail?: Item) {
         sql`select * from records where kind='events' and ${published} order by d->>'starts',pos`,
       )));
   const items = talks ? all.filter((item) => item.d.etalk === "yes") : all;
+  const mine = !detail && v.student ? await rows<{parent:string;kind:string}>(sql`
+    select parent,kind from records where owner=${v.student.id} and kind in ('attendance','rosters')`) : [];
   const galleries =
     detail && detail.d.ends <= t
       ? await rows(
@@ -44,7 +47,9 @@ export async function events(v: View, detail?: Item) {
       finished = d.ends <= t,
       closed = finished || (d.registerUntil || d.starts) <= t,
       href = "/events/" + d.slug,
-      report = publicReport(d, t);
+      report = publicReport(d, t),
+      joined = mine.find(row => row.parent === i.id),
+      join = v.query.team === "join" || v.draft?.op.endsWith(":join");
     return (
       <article
         key={i.id}
@@ -72,7 +77,7 @@ export async function events(v: View, detail?: Item) {
                 {d.title}
                 <span>.</span>
               </h1>
-            ) : (
+            ) : !finished ? <h3>{d.title}</h3> : (
               <h3>
                 <a href={href}>
                   {d.title} <Arrow />
@@ -121,6 +126,18 @@ export async function events(v: View, detail?: Item) {
                 {closed ? "Registration closed" : "Register by " + ist(d.registerUntil || d.starts)}
               </div>
             )}
+            {!detail && !finished && (
+              <div className="event-actions">
+                {joined ? <a className="btn" href="/dashboard">{joined.kind === "rosters" ? "View my team" : "View registration"} <Arrow /></a>
+                  : !closed && d.mode !== "None" && (d.mode === "External" ?
+                    <a className="btn" href={d.link}>Register externally <Arrow /></a>
+                    : d.teamSize ? <>
+                      <a className="btn" href={href+"?team=create#registration"}>Create a team <Arrow /></a>
+                      <a className="btn outline" href={href+"?team=join#registration"}>Join with a code</a>
+                    </> : <a className="btn" href={href+"#registration"}>Register now <Arrow /></a>)}
+                <a className="textlink" href={href}>Event details <Arrow /></a>
+              </div>
+            )}
             {detail && !closed && d.mode === "External" && (
               <div>
                 <a className="btn" href={d.link}>
@@ -131,11 +148,15 @@ export async function events(v: View, detail?: Item) {
             {detail &&
               !finished &&
               d.mode === "Internal" &&
-              (registration ? (
+              <div id="registration">
+              {registration ? (
                 <p>{registration.d.status} · Manage your registration in Dashboard.</p>
               ) : (
                 !closed &&
-                (studentPrompt(v) ||
+                ((!v.student ? <div className="registration-login">
+                  <p>{d.teamSize ? (join ? "Sign in to enter your team code." : "Sign in to create your team.") : "Sign in with your student email to register."}</p>
+                  <a className="btn" href="/signin">Student sign in <Arrow /></a>
+                </div> : studentPrompt(v)) ||
                   (d.teamSize ? (
                     pending ? (
                       <a href="/dashboard" className="textlink">
@@ -150,29 +171,32 @@ export async function events(v: View, detail?: Item) {
                           team is complete. Confirmed teams cannot cancel online. Your teammates will see
                           your name.
                         </p>
-                        <details open>
+                        <details open={!join}>
                           <summary>Create a team</summary>
-                          <Form v={v} op={"squad:" + i.id + ":create"} button="Create team">
+                          <Form v={v} upload={!!d.registrationForm} op={"squad:" + i.id + ":create"} button="Create team">
                             <Field label="Team name" name="team" max={60} />
+                            <RegistrationInputs event={d} />
                           </Form>
                         </details>
-                        <details>
+                        <details open={!!join}>
                           <summary>Join with an invite</summary>
-                          <Form v={v} op={"squad:" + i.id + ":join"} button="Join team">
+                          <Form v={v} upload={!!d.registrationForm} op={"squad:" + i.id + ":join"} button="Join team">
                             <Field label="Team code" name="code" max={12} />
+                            <RegistrationInputs event={d} member />
                           </Form>
                         </details>
                       </div>
                     )
                   ) : (
-                    <Form v={v} op={"register:" + i.id} button="Register">
+                    <Form v={v} upload={!!d.registrationForm} op={"register:" + i.id} button="Register">
                       <p>
                         {v.student?.name} · {v.student?.roll} · {d.capacity} seats. When full,
                         registrations join the waitlist.
                       </p>
+                      <RegistrationInputs event={d} />
                     </Form>
-                  )))
-              ))}
+                  ))))}
+              </div>}
             {!detail && report && <EventReportPreview report={report} slug={d.slug} />}
             {finished && !galleries.length && d.recap && (
               <a className="textlink" href={d.recap}>

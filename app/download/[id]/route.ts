@@ -1,13 +1,25 @@
 import { cookies } from "next/headers";
-import { who } from "../../../lib/auth";
-import { get } from "../../../lib/db";
+import { can, who } from "../../../lib/auth";
+import { get, one, sql } from "../../../lib/db";
 import { plain, id, origin, ist } from "../../../lib/core";
 import { PDFDocument, rgb } from "pdf-lib";
 import sharp from "sharp";
 import QRCode from "qrcode";
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const key = (await params).id;
-  const u = (await who((await cookies()).get("sid")?.value || "")).student;
+  const {student: u, admin} = await who((await cookies()).get("sid")?.value || "");
+  if (new URL(_req.url).searchParams.has("deck")) {
+    if (!can(admin, "attendance", "export") || !id.safeParse(key).success) return plain(404);
+    const deck = await one<{content: Buffer; ext: string}>(sql`
+      select f.content,r.d->>'presentation' ext from registration_decks f
+      join records r on r.id=f.record_id where r.kind='attendance' and r.id=${key}`);
+    if (!deck || !["ppt","pptx"].includes(deck.ext)) return plain(404);
+    return new Response(new Uint8Array(deck.content), { headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment; filename=slides-" + key + "." + deck.ext,
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    }});
+  }
   const row = u && id.safeParse(key).success ? await get("attendance", key) : null;
   if (!row || row.owner !== u?.id || !row.d.certificate || row.d.status !== "Attended")
     return plain(404);

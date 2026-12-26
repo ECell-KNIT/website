@@ -1,3 +1,4 @@
+import { registrationSpec } from "./registration";
 import { reportFromForm, reportFromSections } from "./event-report";
 import { pdfEnvelope } from "./pdf-upload";
 import { queuedPdf } from "./provider";
@@ -348,6 +349,10 @@ export async function manage(
   }
   const data = validate(kind, fields, branches(await settings()));
   if (kind === "events") {
+    if (data.mode === "Internal") {
+      const spec = registrationSpec(fields.registrationForm ?? item?.d.registrationForm ?? "[]");
+      if (spec) data.registrationForm = spec;
+    }
     // New forms explicitly include the report editor. Preserve existing report
     // content for older form clients, rather than erasing it on a base edit.
     if (fields.reportEdit === "yes") {
@@ -398,6 +403,8 @@ export async function manage(
     const pending = await one(
       sql`select id from records where parent=${item.id} and kind='rosters' limit 1`,
     );
+    if (pending || (item.d.teamSize && registrations.length))
+      check(item.d.registrationForm === data.registrationForm, "Team questions are locked after the first team starts.", 409);
     if (pending || registrations.length)
       check(
         (item.d.teamSize || "") === (data.teamSize || ""),

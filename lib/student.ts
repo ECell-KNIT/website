@@ -1,3 +1,4 @@
+import { responseFor, savePresentation } from "./registration";
 import { mailEnabled } from "./provider";
 import { privacyRequests } from "./consent";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { snapshot, apply } from "./submission";
 import { confirmSeat, promote, reserveSlot } from "./manage";
 
 // Lock the event before counting seats so concurrent requests cannot overbook.
-export async function register(eventId: string, student: Student) {
+export async function register(eventId: string, student: Student, form = new FormData()) {
   check(!student.alumni, alumniMessage);
   const event = await get("events", id.parse(eventId), true);
   check(event && !event.d.teamSize && registrationOpen(event.d), "Registration is closed.", 409);
@@ -19,12 +20,14 @@ export async function register(eventId: string, student: Student) {
     sql`select count(*)::int n from records where kind='attendance' and parent=${eventId} and d->>'status'<>'Waitlisted'`,
   );
   const status = occupied!.n >= Number(event.d.capacity) ? "Waitlisted" : "Confirmed";
+  const response = await responseFor(event.d, form);
   const registration = await add(
     "attendance",
-    { ...snapshot(student), title: event.d.title, status, ticket: token() },
+    { ...snapshot(student), ...response.data, title: event.d.title, status, ticket: token() },
     student.id,
     eventId,
   );
+  await savePresentation(registration.id, response.deck);
   if (status === "Confirmed") await confirmSeat(registration);
   else
     await mail(
@@ -191,7 +194,7 @@ export async function community(action: string, key: string, fields: Data, stude
 }
 
 // Dispatch student forms using the session owner, never a submitted student ID.
-export async function studentAction(parts: string[], fields: Data, student: Student) {
+export async function studentAction(parts: string[], fields: Data, student: Student, form = new FormData()) {
   const [action, key] = parts;
   if (action === "privacy") {
     const kind = z.enum(privacyRequests).parse(fields.kind);
@@ -238,7 +241,7 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
   } else {
     check(student.roll && student.name, "Complete your profile first.", 400);
     if (action === "squad") {
-      await squad(key, parts[2], fields, student);
+      await squad(key, parts[2], fields, student, form);
       return "/dashboard?ok=1";
     }
     if (action === "pitch") {
@@ -313,7 +316,7 @@ export async function studentAction(parts: string[], fields: Data, student: Stud
           state((await get("rounds", item.parent!, true))!) === "Open",
       );
       await update(item, { ...item.d, status: "Withdrawn" });
-    } else if (action === "register") await register(key, student);
+    } else if (action === "register") await register(key, student, form);
     else if (action === "cancel") await cancel(key, student);
     else if (action === "request") {
       const mentor = await get("mentors", id.parse(key), true);
@@ -378,7 +381,7 @@ export async function connections(student: Student) {
 }
 
 // Called inside the signed form transaction. All roster changes lock the same event.
-async function squad(key: string, action: string, fields: Data, u: Student) {
+async function squad(key: string, action: string, fields: Data, u: Student, form: FormData) {
   const e = await get("events", id.parse(key), true);
   check(e?.d.teamSize && e.d.mode === "Internal", "This is not a team event.", 400);
   const size = Number(e.d.teamSize);
@@ -406,7 +409,9 @@ async function squad(key: string, action: string, fields: Data, u: Student) {
       409,
     );
     const code = token().slice(0, 12);
-    await add("rosters", { team, code, role: "Captain", name: person.name }, u.id, key);
+    const response = await responseFor(e.d, form);
+    const captain = await add("rosters", { team, code, role: "Captain", name: person.name, ...response.data }, u.id, key);
+    await savePresentation(captain.id, response.deck);
     return;
   }
   check(action === "join");
@@ -415,7 +420,15 @@ async function squad(key: string, action: string, fields: Data, u: Student) {
   const captain = group.find((m) => m.d.role === "Captain");
   check(captain && group.length < size, "Invalid invite or team already complete.", 400);
   const team = captain.d.team;
-  group.push(await add("rosters", { team, code, role: "Member", name: person.name }, u.id, key));
+  const response = await responseFor(e.d, form, true);
+  const joined = await add("rosters", { team, code, role: "Member", name: person.name, ...response.data }, u.id, key);
+  await savePresentation(joined.id, response.deck);
+  group.push(joined);
+  const leader = await one<Student>(sql`select email from students where id=${captain.owner}`);
+  if (leader) await mail(leader.email, "New teammate",
+    person.name + " joined " + team + " for " + e.d.title + " (" + group.length + "/" + size + ").\n" +
+    (group.length === size ? "Your team is confirmed." : "Seats are reserved only once the team is complete.") +
+    "\n" + origin() + "/dashboard");
   if (group.length !== size) return;
   for (const m of group) {
     const student = await one<Student>(sql`select * from students where id=${m.owner}`);
@@ -424,6 +437,8 @@ async function squad(key: string, action: string, fields: Data, u: Student) {
       "attendance",
       {
         ...snapshot(student),
+        ...(m.d.answers ? { answers: m.d.answers } : {}),
+        ...(m.d.presentation ? { presentation: m.d.presentation } : {}),
         title: e.d.title,
         team,
         role: m.d.role,
@@ -433,6 +448,8 @@ async function squad(key: string, action: string, fields: Data, u: Student) {
       m.owner,
       key,
     );
+    if (m.d.presentation)
+      await rows(sql`update registration_decks set record_id=${entry.id} where record_id=${m.id}`);
     await confirmSeat(entry);
   }
   await rows(sql`delete from records where parent=${key} and kind='rosters' and d->>'code'=${code}`);

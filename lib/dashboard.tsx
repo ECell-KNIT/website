@@ -299,9 +299,13 @@ export async function dashboard(v: View, sid: string) {
       </>
     );
   }
-  const waiting = await rows<{ id: string; parent: string; d: Data; event: Data; names: string[] }>(sql`
-    select m.id,m.parent,m.d,e.d event,array(select r.d->>'name' from records r where r.kind='rosters' and r.parent=m.parent and r.d->>'code'=m.d->>'code' order by r.pos) names
+  const waiting = await rows<{ id: string; parent: string; d: Data; event: Data; names: {id:string; name:string; role:string}[] }>(sql`
+    select m.id,m.parent,m.d,e.d event,(select jsonb_agg(jsonb_build_object('id',r.id,'name',r.d->>'name','role',r.d->>'role') order by r.pos) from records r where r.kind='rosters' and r.parent=m.parent and r.d->>'code'=m.d->>'code') names
     from records m join records e on m.parent=e.id where m.kind='rosters' and m.owner=${u.id}`);
+  const teams = await rows<{id:string; parent:string; name:string; role:string}>(sql`
+    select r.id,m.parent,r.d->>'name' as name,r.d->>'role' as role from records m
+    join records r on r.parent=m.parent and r.kind='attendance' and r.d->>'team'=m.d->>'team'
+    where m.kind='attendance' and m.owner=${u.id} and m.d ? 'team' order by r.pos`);
   const mine = await rows<Item & { linked: Data }>(
     sql`select r.*,p.d linked from records r left join records p on p.id=r.parent where r.owner=${u.id} and r.kind in ('pitches','applications','ideas','attendance','requests') order by r.created desc`,
   );
@@ -344,6 +348,10 @@ export async function dashboard(v: View, sid: string) {
                             </>
                           )}
                         </p>
+                        {d.team && <ul className="team-list">
+                          {teams.filter(m => m.parent === i.parent).map((m) =>
+                            <li key={m.id}>{m.name}<small>{m.role}</small></li>)}
+                        </ul>}
                         {d.status !== "Attended" && (
                           <>
                             {d.status === "Confirmed" &&
@@ -464,9 +472,10 @@ export async function dashboard(v: View, sid: string) {
             Pending team · {m.names.length}/{m.event.teamSize}
           </div>
           <h3>{m.d.team}</h3>
-          <p>
-            {m.event.title} · {m.names.join(", ")}
-          </p>
+          <p>{m.event.title}</p>
+          <ul className="team-list">{m.names.map(person =>
+            <li key={person.id}>{person.name}<small>{person.role}</small></li>)}</ul>
+          <a className="textlink" href="/dashboard">Refresh members</a>
           {(m.event.registerUntil || m.event.starts) > local() && m.event.published === "yes" ? (
             <p>
               Invite code · <strong className="notice">{m.d.code}</strong>

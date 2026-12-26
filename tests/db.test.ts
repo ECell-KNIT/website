@@ -1479,3 +1479,55 @@ it("keeps persistence student-only and rotates without extending or sharing sess
   expect(await rotateRemembered(expired)).toBeUndefined();
   expect(await activeDevices(b.id, expired)).toEqual([]);
 });
+
+it("validates individual registration choices, required answers and stale forms", async () => {
+  const {registrationSpec, formVersion} = await import("../lib/registration");
+  const e = await event(), u = await student(1);
+  const registrationForm = registrationSpec(JSON.stringify([
+    {label:"Tracks", kind:"Checkboxes", options:["A","B"], required:true, captain:false},
+    {label:"Phone", kind:"Phone", options:[], required:true, captain:false},
+  ]));
+  const data = {...e.d,registrationForm};
+  await update(e,data);
+  const form = new FormData();
+  const send = () => atomic(() => register(e.id,u,form));
+  await expect(send()).rejects.toThrow(/changed/);
+  form.set("registrationVersion", formVersion(data));
+  form.set("answer0","Invalid");
+  await expect(send()).rejects.toThrow(/Tracks/);
+  form.set("answer0","A");
+  form.append("answer0","B");
+  await expect(send()).rejects.toThrow(/Phone/);
+  form.set("answer1","9876543210");
+  const ticket = await send();
+  expect(JSON.parse(ticket.d.answers)).toEqual({Tracks:"A · B",Phone:"9876543210"});
+});
+
+it("keeps slides private to one team entry, moves them on confirmation and notifies the captain", async () => {
+  const {registrationSpec,formVersion} = await import("../lib/registration");
+  const e = await event(), a = await student(1), b = await student(2);
+  const registrationForm = registrationSpec(JSON.stringify([
+    {label:"Slides", kind:"PowerPoint", options:[], required:true, captain:true},
+  ]));
+  const data = {...e.d,registrationForm,teamSize:"2",capacity:"2"};
+  await update(e,data);
+  const form = new FormData();
+  form.set("registrationVersion",formVersion(data));
+  const create = () => atomic(() => studentAction(["squad",e.id,"create"],{team:"Red"},a,form));
+  form.set("answer0",new File(["not a deck"],"slides.pptx"));
+  await expect(create()).rejects.toThrow(/presentation/);
+  const {zipSync} = await import("fflate");
+  const xml = new TextEncoder().encode("<xml/>");
+  const slides = zipSync({"[Content_Types].xml":xml,"ppt/presentation.xml":xml,"ppt/slides/slide1.xml":xml});
+  form.set("answer0",new File([new Uint8Array(slides)],"demo.pptx"));
+  await create();
+  const leader = (await list("rosters"))[0];
+  form.delete("answer0");
+  await atomic(() => studentAction(["squad",e.id,"join"],{code:leader.d.code},b,form));
+  const seats = await list("attendance");
+  const deck = await one<{record_id:string}>(sql`select record_id from registration_decks`);
+  expect(deck?.record_id).toBe(seats.find(s => s.owner===a.id)?.id);
+  expect(seats.find(s => s.owner===b.id)?.d.answers).toBeUndefined();
+  const job = await one<{payload:string}>(sql`select payload from jobs where category='New teammate'`);
+  expect(JSON.parse(open(job!.payload)).to).toBe(a.email);
+});

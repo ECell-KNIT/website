@@ -59,26 +59,10 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   grid.before(track);
   track.append(stage);
   const bar = document.createElement("div");
-  const count = document.createElement("span");
-  function stepButton(delta: number) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "alumni-step";
-    button.textContent = delta < 0 ? "←" : "→";
-    button.setAttribute("aria-label", delta < 0 ? "Previous alumni profile" : "Next alumni profile");
-    button.addEventListener(
-      "click",
-      () => select((requested + delta + cards.length) % cards.length),
-      opts,
-    );
-    return button;
-  }
   if (alumni) {
     track.classList.add("alumni-track");
     bar.className = "alumni-bar";
-    count.setAttribute("role", "status");
-    count.setAttribute("aria-atomic", "true");
-    bar.append(rail, count, stepButton(-1), stepButton(1));
+    bar.append(rail);
     stage.append(bar, grid);
   } else stage.append(rail, grid);
 
@@ -91,10 +75,6 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
       b.tabIndex = i === j ? 0 : -1;
     });
     const b = thumbs[i];
-    if (alumni) {
-      count.textContent = String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0");
-      count.setAttribute("aria-label", thumbs[i].title + ", " + (i + 1) + " of " + cards.length);
-    }
     const vertical = !alumni && desktop.matches;
     const extent = vertical ? b.offsetHeight : b.offsetWidth;
     const size = vertical ? rail.clientHeight : rail.clientWidth;

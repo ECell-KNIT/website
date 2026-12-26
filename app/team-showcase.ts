@@ -42,14 +42,45 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
       const copy = image.cloneNode(false) as HTMLImageElement;
       copy.alt = "";
       button.append(copy);
+    } else if (alumni) {
+      const initials = document.createElement("b");
+      initials.textContent = portraits[i].textContent;
+      button.append(initials);
     } else button.textContent = portraits[i].textContent;
+    if (alumni) {
+      const label = document.createElement("span");
+      label.textContent = button.title.split(/\s+/)[0];
+      button.append(label);
+    }
     button.addEventListener("click", () => select(i), opts);
     rail.append(button);
     return button;
   });
   grid.before(track);
   track.append(stage);
-  stage.append(rail, grid);
+  const bar = document.createElement("div");
+  const count = document.createElement("span");
+  function stepButton(delta: number) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "alumni-step";
+    button.textContent = delta < 0 ? "←" : "→";
+    button.setAttribute("aria-label", delta < 0 ? "Previous alumni profile" : "Next alumni profile");
+    button.addEventListener(
+      "click",
+      () => select((requested + delta + cards.length) % cards.length),
+      opts,
+    );
+    return button;
+  }
+  if (alumni) {
+    track.classList.add("alumni-track");
+    bar.className = "alumni-bar";
+    count.setAttribute("role", "status");
+    count.setAttribute("aria-atomic", "true");
+    bar.append(rail, count, stepButton(-1), stepButton(1));
+    stage.append(bar, grid);
+  } else stage.append(rail, grid);
 
   function mark(i: number, initial: boolean) {
     if (active >= 0 && cards[active].contains(document.activeElement))
@@ -60,12 +91,17 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
       b.tabIndex = i === j ? 0 : -1;
     });
     const b = thumbs[i];
-    const vertical = desktop.matches;
+    if (alumni) {
+      count.textContent = String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0");
+      count.setAttribute("aria-label", thumbs[i].title + ", " + (i + 1) + " of " + cards.length);
+    }
+    const vertical = !alumni && desktop.matches;
+    const extent = vertical ? b.offsetHeight : b.offsetWidth;
     const size = vertical ? rail.clientHeight : rail.clientWidth;
     const start = vertical ? b.offsetTop : b.offsetLeft;
     const scroll = vertical ? rail.scrollTop : rail.scrollLeft;
-    if (start < scroll + 8 || start + b.offsetHeight > scroll + size - 8) {
-      const center = start - (size - b.offsetHeight) / 2;
+    if (start < scroll + 8 || start + extent > scroll + size - 8) {
+      const center = start - (size - extent) / 2;
       rail.scrollTo({
         top: vertical ? center : 0,
         left: vertical ? 0 : center,
@@ -96,6 +132,11 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
     const state = { progress: 0 };
     function place(card: HTMLElement, offset: number) {
       const distance = Math.abs(offset);
+      if (alumni && vertical) {
+        card.style.transform = "translateY(" + offset * 24 + "px)";
+        card.style.opacity = String(Math.max(0, 1 - 2 * distance));
+        return;
+      }
       // Ease into the space above/below the active row as it recedes.
       // The two rows stay separated even at the maximum bio height.
       const axis = vertical ? "0," + offset * (72 - 12 * distance) + "%" : offset * 105 + "%,0";
@@ -125,7 +166,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
     draw();
     const tween = gsap.to(state, {
       progress: 1,
-      duration: vertical ? 0.84 : 0.62,
+      duration: alumni ? 0.44 : vertical ? 0.84 : 0.62,
       ease: "sine.inOut",
       onUpdate: draw,
       onComplete: () => settle(to),
@@ -169,7 +210,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
   }
   function select(i: number) {
     if (!enabled || i < 0 || i >= cards.length) return;
-    if (trigger) {
+    if (trigger && !(alumni && i === requested)) {
       const y = trigger.start + ((trigger.end - trigger.start) * (i + 0.5)) / cards.length;
       window.scrollTo({ top: y, behavior: "instant" });
       ScrollTrigger.update();
@@ -227,6 +268,7 @@ export function showcase(grid: HTMLElement, signal: AbortSignal) {
     track.classList.toggle("is-showcase", enabled);
     track.classList.toggle("is-pinned", enabled && desktop.matches);
     rail.hidden = !enabled;
+    bar.hidden = !enabled;
     if (!enabled) {
       if (location.hash.startsWith("#person-"))
         document

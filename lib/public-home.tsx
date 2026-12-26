@@ -208,7 +208,11 @@ export async function people(alumni: boolean, publishedPeople?: Item[]) {
                   key={i.id}
                   className={"profile" + (d.photo ? "" : " compact")}
                 >
-                  {image(i, d.name) || (
+                  {(alumni && d.photo ? (
+                    <a href={"/images/" + d.photo}>
+                      <img loading="lazy" src={"/images/" + d.photo} alt={d.name} />
+                    </a>
+                  ) : image(i, d.name)) || (
                     <div className="initial" aria-hidden="true">
                       {(words[0][0] + (words.length > 1 ? words.at(-1)![0] : "")).toUpperCase()}
                     </div>
@@ -216,13 +220,19 @@ export async function people(alumni: boolean, publishedPeople?: Item[]) {
                   <div>
                     <small>
                       {d.post}
-                      {alumni && " · " + d.graduation}
+                      {alumni && (roster ? " · Class of " : " · ") + d.graduation}
                     </small>
                     <h3>{d.name}</h3>
                     <p>{[d.department, d.branch, d.company].filter(Boolean).join(" · ")}</p>
                     <p>{d.bio}</p>
                     {d.linkedin && (
                       <a className="textlink" href={d.linkedin}>
+                        {alumni && (
+                          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor">
+                            <circle cx="3" cy="3" r="2" />
+                            <path d="M1 7h4v12H1zM8 7h3.7v1.6C13 6 19 5.5 19 12v7h-4v-6.5c0-3-3.2-3-3.2.2V19H8z" />
+                          </svg>
+                        )}
                         LinkedIn <Arrow />
                       </a>
                     )}

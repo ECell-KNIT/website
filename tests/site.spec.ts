@@ -1131,3 +1131,41 @@ test("E-Talks admin can turn an ordinary event into a published session", async 
   await page.goto("/e-talks");
   await expect(page.locator("main")).toContainText("Hardware founder");
 });
+
+test("admin builds an internal form and a student registers from the event card", async ({ page, browser }) => {
+  const {session} = await import("../lib/auth");
+  const op = await one(sql`select id from admins where username='operator'`);
+  const adminCookie = await session("", "admin", op!.id);
+  await page.context().addCookies([{name:"sid",value:adminCookie.split(";")[0].slice(4),url:process.env.ORIGIN!}]);
+  const event = await add("events", {
+    title:"Prototype lab", slug:"prototype-lab", venue:"CSA Hall", description:"Student product workshop",
+    starts:local(Date.now()+3600000),ends:local(Date.now()+7200000),mode:"Internal",capacity:"20",published:"yes"
+  });
+  await page.goto("/admin/events/"+event.id);
+  await page.locator(".reg-builder summary").click();
+  await page.getByRole("button",{name:"+ Mobile number"}).click();
+  await page.getByRole("button",{name:"+ MCQ"}).click();
+  const question = page.locator(".reg-question").last();
+  await question.getByLabel("Question title").fill("Track");
+  await question.locator("textarea").fill("Hardware\nSoftware");
+  await page.getByRole("button",{name:"Save changes",exact:true}).click();
+  await expect.poll(async () => (await get("events",event.id))?.d.registrationForm).toContain("Hardware");
+  const u = await one(sql`insert into students(email,name,roll,branch,year) values('lab@example.org','Builder','25399','CSE',2) returning id`);
+  const studentCookie = await session("","student",u!.id);
+  const p = await browser.newPage({viewport:{width:360,height:780}});
+  try {
+    await p.context().addCookies([{name:"sid",value:studentCookie.split(";")[0].slice(4),url:process.env.ORIGIN!}]);
+    await p.goto("/events");
+    const card = p.locator(".event-card").filter({hasText:"Prototype lab"});
+    await card.getByRole("link",{name:"Register now"}).click();
+    await p.fill('[name="answer0"]',"9876543210");
+    await p.getByLabel("Hardware").check();
+    await p.locator('[name="_consent"]').check();
+    await p.getByRole("button",{name:"Register",exact:true}).click();
+    await expect(p.locator(".ticket")).toBeVisible();
+    const row = await one(sql`select * from records where kind='attendance' and parent=${event.id}`);
+    expect(JSON.parse(row!.d.answers).Track).toBe("Hardware");
+    await page.goto("/admin/attendance/"+row!.id);
+    await expect(page.locator("main")).toContainText("9876543210");
+  } finally { await p.close(); }
+});

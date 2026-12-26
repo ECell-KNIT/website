@@ -170,6 +170,8 @@ export default async function Page({ params, searchParams }: Props) {
       body = (
         <section className="privacy-copy">
           <p>{site.privacy.notice}</p>
+          <p>Authorised attendance reviewers can access registration answers and slides. Teammates see names only.
+            We email the captain when someone joins. Registration answers and slides follow our cleanup period after the event. You can request removal using the contact below.</p>
           <p>We keep E-Talks proposals with event ideas for council review and follow-up.
             We ask separately before publishing a speaker profile.</p>
           <h2>Privacy requests</h2>

@@ -501,3 +501,23 @@ main[data-public="ideas"] .split > div:first-child p { max-width:42ch; }
 .talk-speaker strong { font-size:1.2rem; }
 .talk-proposal { margin-top:48px; padding-top:36px; scroll-margin-top:100px; }
 .talk-proposal > * { min-width:0; }
+
+.event-actions {
+  display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:24px;
+}
+.event-actions a.textlink { padding:12px 6px; }
+.event-actions .btn, .registration-login .btn { min-height:46px; justify-content:center; }
+#registration { scroll-margin-top:105px; max-width:690px; }
+#registration form { min-width:0; margin-top:20px; }
+#registration .reg-options { min-width:0; border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:20px 0; }
+#registration legend { padding-inline:6px; font-weight:600; overflow-wrap:anywhere; }
+#registration .check-row { min-height:40px; overflow-wrap:anywhere; }
+#registration input[type=radio] { width:18px; height:18px; flex:none; accent-color:var(--y); }
+#registration input[type=file] { max-width:100%; min-width:0; }
+#registration label { overflow-wrap:anywhere; }
+#registration summary { padding-block:12px; font-weight:600; color:var(--y); }
+@media (max-width:540px) {
+  .event-actions { display:grid; gap:10px; }
+  .event-actions .btn { width:100%; }
+  .event-actions .textlink { justify-self:center; }
+}

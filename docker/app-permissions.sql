@@ -43,6 +43,7 @@ GRANT SELECT, INSERT, DELETE ON public.consent_events TO ecell_app;
 
 REVOKE ALL PRIVILEGES ON public.media_files FROM ecell_app;
 GRANT SELECT, INSERT, DELETE ON public.media_files TO ecell_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.registration_decks TO ecell_app;
 
 -- Activity logging.
 GRANT SELECT, INSERT

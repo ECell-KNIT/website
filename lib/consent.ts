@@ -14,9 +14,9 @@ const purposes: Record<string, string> = {
   speaker: "review my E-Talks proposal and contact me about the session",
   idea: "review my idea and use any email I provide to follow up",
   subscribe: "send me newsletter emails after I confirm my subscription",
-  register: "use my student details for registration, attendance and certificate verification",
+  register: "use my student details, answers and any uploaded slides for registration, attendance and certificate verification",
   squad:
-    "use my student details for team registration, attendance and certificates, and show my name to teammates",
+    "use my student details, answers and any uploaded slides for team registration, attendance and certificates, and show my name to teammates",
   request: "use my contact details, topic and preferred time to arrange mentoring",
   apply: "share my student details and answers with authorised recruitment reviewers",
   pitch: "share my startup submission with authorised council reviewers",

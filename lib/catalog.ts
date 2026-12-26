@@ -134,7 +134,7 @@ export const catalog: Record<string, Spec[]> = {
       "Registration deadline (IST)",
       "datetime-local?",
       30,
-      "If blank, individual entry closes at event end and team entry at event start.",
+      "Leave blank to close registration when the event starts.",
       "Internal|External",
     ],
     [

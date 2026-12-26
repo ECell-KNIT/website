@@ -12,7 +12,16 @@ export async function purge(days = 180, dry = false) {
     await lock("rounds");
     const t = local();
     const query = sql`(kind in ('applications','ideas') or (kind='pitches' and d->>'status' in ('Declined','Withdrawn','Referred to IISF'))) and created<now()-${days}*interval '1 day' and not exists (select id from records p where p.id=r.parent and p.kind='rounds' and p.d->>'state'='Active' and p.d->>'starts'<=${t} and p.d->>'ends'>${t})`;
-    return (
+    // Remove custom responses and files, preserving tickets, attendance and certificates.
+    const expired = sql`r.kind in ('attendance','rosters') and (r.d ? 'answers' or r.d ? 'presentation')
+      and exists (select 1 from records e where e.id=r.parent and e.kind='events'
+        and (e.d->>'ends')::timestamp < (now() at time zone 'Asia/Kolkata') - ${days}*interval '1 day')`;
+    const submissions = await rows(dry ? sql`select r.id from records r where ${expired}` :
+      sql`with cleared as (
+        update records r set d=d-'answers'-'presentation',revision=revision+1 where ${expired} returning id
+      ), removed as (delete from registration_decks where record_id in (select id from cleared))
+      select id from cleared`);
+    return submissions.length + (
       await rows(
         dry
           ? sql`select id from records r where ${query}`

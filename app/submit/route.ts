@@ -172,7 +172,7 @@ export async function POST(request: Request) {
         check(removed, "Session unavailable. Reload your dashboard and try again.", 409);
         return { to: "/dashboard#devices" };
       }
-      return { to: await studentAction(parts, fields, student) };
+      return { to: await studentAction(parts, fields, student, form) };
     });
     if (functionsMode() && mailEnabled()) {
       after(async () => {

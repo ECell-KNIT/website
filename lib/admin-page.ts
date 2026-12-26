@@ -30,7 +30,7 @@ function predicate(kind: string, f: Data, status = statusFor(kind, local())) {
     );
   if (search)
     clauses.push(
-      sql`exists(select 1 from jsonb_each_text(d) field where field.key not in ('ticket','tracking','photo','thumb','pdf') and strpos(lower(field.value),lower(${search}))>0)`,
+      sql`exists(select 1 from jsonb_each_text(d) field where not (records.kind='attendance' and field.key='answers') and field.key not in ('ticket','tracking','photo','thumb','pdf') and strpos(lower(field.value),lower(${search}))>0)`,
     );
   return sql.join(clauses, sql` and `);
 }

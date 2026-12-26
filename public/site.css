@@ -833,3 +833,16 @@ a svg {
   color: var(--muted);
   margin: 0 0 12px;
 }
+
+.reg-builder { padding:18px; border:1px solid var(--line); border-radius:14px; min-width:0; margin:20px 0; }
+.reg-builder summary { cursor:pointer; color:var(--y); font-weight:650; }
+.reg-builder .reg-question { margin:20px 0; padding:18px; display:grid; gap:16px; min-width:0; background:#111312; border:1px solid #343635; border-radius:12px; }
+.reg-question legend { color:var(--y); padding:0 6px; }
+.reg-question label { min-width:0; }
+.reg-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; }
+.reg-tools button { color:#f6f6ed; background:#1a1b1b; border:1px solid #474847; padding:10px 14px; border-radius:8px; font:inherit; cursor:pointer; }
+.reg-tools button:disabled { opacity:.45; cursor:default; }
+.reg-tools button:enabled:hover, .reg-tools button:focus-visible { border-color:var(--y); color:var(--y); }
+.team-list { list-style:none; margin:16px 0; padding:0; max-width:580px; }
+.team-list li { display:flex; align-items:center; gap:16px; justify-content:space-between; border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+.team-list small { color:var(--y); }

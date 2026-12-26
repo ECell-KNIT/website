@@ -1,3 +1,5 @@
+import { questions as registrationQuestions } from "./registration-fields";
+import { RegistrationBuilder } from "./registration-builder";
 import { EventReportEditor } from "./event-report-editor";
 import { decodeReport } from "./event-report";
 import { EventReportDetail } from "./public-event-report";
@@ -89,7 +91,7 @@ function Repeat({ type, values }: { type: "role" | "question"; values: (string |
     </section>
   );
 }
-function facts(item: Item, editing: boolean) {
+function facts(item: Item, editing: boolean, privateAnswers: boolean) {
   const data = { ...item.d };
   if (editing) {
     delete data.note;
@@ -99,6 +101,7 @@ function facts(item: Item, editing: boolean) {
   }
   for (const k of [
     "tracking",
+    "presentation",
     "answers",
     "ticket",
     "thumb",
@@ -114,13 +117,18 @@ function facts(item: Item, editing: boolean) {
     <dl>
       {Object.entries({
         ...data,
-        ...(JSON.parse(item.d.answers || "{}") as Record<string, string>),
+
       }).map(([k, s]) => (
         <div key={k}>
           <dt>{k}</dt>
           <dd>{["slot", "checked"].includes(k) ? ist(s) : s}</dd>
         </div>
       ))}
+      {privateAnswers && Object.entries(JSON.parse(item.d.answers || "{}") as Record<string,string>).map(([label, answer]) =>
+        <div key={"answer-"+label}><dt>{label}</dt><dd>{answer}</dd></div>)}
+      {privateAnswers && item.d.presentation && <div><dt>Unscanned attachment</dt>
+        <dd><a className="textlink" href={"/download/"+item.id+"?deck=1"}>Download presentation</a>
+        <p>Scan before opening. Keep macros disabled.</p></dd></div>}
       <dt>Received</dt>
       <dd>{ist(item.created)}</dd>
     </dl>
@@ -217,6 +225,11 @@ export async function editor(v: View, k: string, item?: Item) {
       );
     }),
   );
+  let registration = registrationQuestions(d.registrationForm);
+  if (k === "events" && retry?.has("registrationForm")) {
+    try { registration = registrationQuestions(retry.get("registrationForm") || "[]"); }
+    catch { /* A malformed draft must not replace saved questions. */ }
+  }
   const talkFields = new Set(["etalk", "speaker", "speakerRole", "speakerBio", "recording"]);
   const isTalkField = (field: (typeof fields)[number]) => talkFields.has(String(field.key));
   const gallery = k === "events" && item ? await list("gallery", sql`parent=${item.id}`) : [];
@@ -231,7 +244,7 @@ export async function editor(v: View, k: string, item?: Item) {
     <>
       <h2>{item && !isSetting(k) ? labelOf(item) : isSetting(k) ? "Settings" : "New entry"}</h2>
       {item && !isSetting(k) && <p className="notice">{state(item)}</p>}
-      {item && (inbox.includes(k) || !edit) && facts(item, edit)}
+      {item && (inbox.includes(k) || !edit) && facts(item, edit, k !== "attendance" || can(a, k, "export"))}
       {readOnlyReport && (
         <>
           <p className="notice">{readOnlyReport.published ? "Report marked for publication" : "Private draft report"}</p>
@@ -249,6 +262,9 @@ export async function editor(v: View, k: string, item?: Item) {
           <small>* required</small>
           <section data-controller={controller(k)}>
             {k === "events" ? fields.filter((field) => !isTalkField(field)) : fields}
+            {k === "events" && <div data-condition="Internal">
+              <RegistrationBuilder initial={registration} />
+            </div>}
           </section>
           {k === "events" && (
             <details open={Boolean(d.etalk || retry?.get("etalk"))}>

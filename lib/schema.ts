@@ -1,3 +1,4 @@
+import { questionsSchema } from "./registration-fields";
 import { z } from "zod";
 import { datetime } from "./core";
 import { eventReportSchema } from "./event-report";
@@ -78,6 +79,7 @@ export const schemas: Record<string, z.ZodType> = {
       slug,
       starts: date,
       ends: date,
+      registrationForm: encoded(questionsSchema).optional(),
       teamSize: string.regex(/^(?:[2-9]|1[0-2])?$/).optional(),
       registerUntil: optionalDate,
       venue: required,
@@ -125,6 +127,8 @@ export const schemas: Record<string, z.ZodType> = {
     note: optional,
   }),
   rosters: z.strictObject({
+      answers: encoded(z.record(string, string)).optional(),
+      presentation: z.enum(["ppt","pptx"]).optional(),
     team: required,
     code: required,
     role: z.enum(["Captain", "Member"]),
@@ -132,6 +136,8 @@ export const schemas: Record<string, z.ZodType> = {
   }),
   attendance: z
     .strictObject({
+      answers: encoded(z.record(string, string)).optional(),
+      presentation: z.enum(["ppt","pptx"]).optional(),
       ...snapshot,
       team: optional,
       role: optional,

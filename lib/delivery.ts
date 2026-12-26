@@ -3,7 +3,7 @@ import { sendResend } from "./resend";
 import { setTimeout as pause } from "node:timers/promises";
 import { logFailure } from "./log";
 import nodemailer from "nodemailer";
-import QRCode from "qrcode";
+import { mailAttachments, validRegistrationMail } from "./mail-attachments";
 import { sql, rows, one } from "./db";
 import { limit, open } from "./core";
 import type { Letter } from "./mail";
@@ -40,9 +40,7 @@ export async function deliverSmtp(l: Letter) {
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         }
       : undefined,
-    attachments: l.ticket
-      ? [{ filename: "ticket.png", content: await QRCode.toBuffer(l.ticket) }]
-      : undefined,
+    attachments: await mailAttachments(l),
   });
 }
 // A crashed worker cannot run the catch block. Retire exhausted leases in the claim itself.
@@ -79,6 +77,7 @@ export async function work(send = deliver) {
           and a.active and a.device is not null and a.email_otp=${l.to}`)));
     const cancelled =
       adminCancelled ||
+      !(await validRegistrationMail(l)) ||
       (l.subscriber &&
         !(await one(sql`select id from subscribers where id=${l.subscriber} and confirmed`))) ||
       (j.category === "Student sign-in" && Date.now() - Number(j.created) > 900000);

@@ -1,3 +1,4 @@
+import { RegistrationOverview } from "./event-operations";
 import { Analytics } from "./analytics";
 import { currentStudent } from "./identity";
 import { one, type Student } from "./db";
@@ -102,6 +103,12 @@ export async function workspace(v: View, k: string, key?: string) {
       </>
     );
   }
+  if (k === "attendance" && key === "teams") {
+    if (!can(a, "attendance", "export") || !id.safeParse(q.parent).success) notFound();
+    const event = await get("events", q.parent);
+    if (!event) notFound();
+    return <RegistrationOverview v={v} event={event} />;
+  }
   if (key) {
     const item = id.safeParse(key).success ? await get(k, key) : undefined;
     if (!item) notFound();
@@ -122,7 +129,7 @@ export async function workspace(v: View, k: string, key?: string) {
   )[k];
   const parents = parentKind
     ? (await list(parentKind)).filter(
-        (p) => k !== "attendance" || (p.d.mode === "Internal" && p.d.published === "yes"),
+        (p) => k !== "attendance" || p.d.mode === "Internal",
       )
     : [];
   const exp = can(a, k, "export") && ["applications", "attendance", "ideas"].includes(k);
@@ -155,6 +162,7 @@ export async function workspace(v: View, k: string, key?: string) {
                 .join(" · ")}
             </small>
           </a>
+          {k === "events" && can(a, "attendance", "export") && i.d.mode === "Internal" && <a href={"/admin/attendance/teams?parent=" + i.id}>Registrations &amp; teams</a>}
           {k === "rounds" && can(a, "applications") && (
             <a href={"/admin/applications?parent=" + i.id}>
               Applications · {counts.find((c) => c.parent === i.id)?.total || 0}
@@ -223,9 +231,10 @@ export async function workspace(v: View, k: string, key?: string) {
         can(a, k, "edit") &&
         (event ? (
           <>
-            <a className="btn" href={base + "/scan?parent=" + event.id}>
+            {event.d.published === "yes" && <a className="btn" href={base + "/scan?parent=" + event.id}>
               Check in students
-            </a>
+            </a>}
+            {exp && <a className="btn outline" href={base + "/teams?parent=" + event.id}>Registrations &amp; teams</a>}
             {a.role === "director" && event.d.ends <= local() && unissued && (
               <Form
                 v={v}

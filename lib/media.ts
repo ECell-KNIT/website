@@ -59,6 +59,17 @@ export async function photo(bytes: Buffer, square = false) {
 export async function pdf(f: File) {
   return store(await validatePdf(f), "pdf");
 }
+// Internal consumers must authorize access before reading. Never expose certificate
+// backgrounds through the public image route (they may contain authority signatures).
+export async function loadPrivateMedia(name: string) {
+  if (!filename.test(name)) return;
+  if (databaseMedia()) {
+    const value = await one<{ content: Buffer }>(sql`select content from media_files where name=${name}`);
+    return value?.content;
+  }
+  const path = join(root(), name);
+  if ((await lstat(path).catch(() => null))?.isFile()) return readFile(path);
+}
 export async function serve(req: Request, name: string, sid: string) {
   if (!filename.test(name)) return plain(404);
   const i = await one<Item & { parentdata: Data }>(

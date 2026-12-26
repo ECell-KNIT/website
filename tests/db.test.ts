@@ -84,7 +84,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await pool.query(
-    "truncate records,students,admins,jobs,buckets,receipts,challenges,subscribers restart identity cascade",
+    "truncate records,students,admins,jobs,buckets,receipts,challenges,subscribers,media_files restart identity cascade",
   );
 });
 afterAll(async () => {
@@ -1530,4 +1530,117 @@ it("keeps slides private to one team entry, moves them on confirmation and notif
   expect(seats.find(s => s.owner===b.id)?.d.answers).toBeUndefined();
   const job = await one<{payload:string}>(sql`select payload from jobs where category='New teammate'`);
   expect(JSON.parse(open(job!.payload)).to).toBe(a.email);
+});
+
+it("manages pending and complete teams, exports submitted answers and removes a whole team atomically", async () => {
+  const e = await event(), a = await admin(), u = await student(1), b = await student(2);
+  const data = {...e.d, teamSize:"2", capacity:"4"};
+  await update(e,data);
+  await atomic(() => studentAction(["squad",e.id,"create"], {team:"Red"}, u));
+  const first = (await list("rosters"))[0];
+  const exportSheet = () => manage(a, ["admin","event-export","attendance",e.id], {}, new FormData());
+  const pending = await exportSheet() as Response;
+  expect(await pending.text()).toContain("Pending team");
+  await expect(manage({...a,role:"gate",grants:{}}, ["admin","event-export","attendance",e.id], {}, new FormData())).rejects.toThrow();
+  await atomic(() => studentAction(["squad",e.id,"join"],{code:first.d.code},b));
+  const seats = await list("attendance");
+  const confirmation = await rows<{payload:string}>(sql`select payload from jobs where category='Registration confirmed' order by id`);
+  expect(confirmation).toHaveLength(2);
+  for (const job of confirmation) {
+    const letter = JSON.parse(open(job.payload));
+    expect(letter.body).toContain("Team: Red");
+    expect(letter.body).toContain("Venue: Hall");
+    expect(letter.ticket).toBeTruthy();
+  }
+  const sheet = await (await exportSheet() as Response).text();
+  expect(sheet).toContain("Captain");
+  expect(sheet).toContain("Member");
+  const op = ["admin","remove-registration","attendance",seats[0].id,String(seats[0].revision)];
+  await expect(atomic(() => manage(a,op,{},new FormData()))).rejects.toThrow(/DELETE/);
+  await expect(atomic(() => manage({...a,role:"gate",grants:{}},op,{confirmDelete:"DELETE"},new FormData()))).rejects.toThrow();
+  await atomic(() => manage(a,op,{confirmDelete:"DELETE"},new FormData()));
+  expect(await list("attendance")).toHaveLength(0);
+  expect(await rows(sql`select id from students`)).toHaveLength(2);
+  // Tickets queued before removal must not be delivered afterwards.
+  const {validRegistrationMail} = await import("../lib/mail-attachments");
+  expect(await validRegistrationMail(JSON.parse(open(confirmation[0].payload)))).toBe(false);
+});
+
+it("director can delete a test event with registrations without deleting students or submitted ideas", async () => {
+  const e = await event(), a = await admin(), u = await student(1);
+  await register(e.id,u);
+  await submitIdea({title:"Idea",concept:"Keep me"},u);
+  const idea = (await list("ideas"))[0];
+  await update(idea,{...idea.d,status:"Scheduled"},e.id);
+  const op = ["admin","delete-event-data","events",e.id,String(e.revision)];
+  await expect(atomic(() => manage(a,op,{confirmDelete:"DELETE"},new FormData()))).rejects.toThrow();
+  await expect(atomic(() => manage({...a,role:"editor",grants:{}},op,{confirmDelete:"DELETE "+e.d.slug},new FormData()))).rejects.toThrow();
+  await atomic(() => manage(a,op,{confirmDelete:"DELETE "+e.d.slug},new FormData()));
+  expect(await get("events",e.id)).toBeUndefined();
+  expect(await list("attendance")).toHaveLength(0);
+  expect(await rows(sql`select id from students`)).toHaveLength(1);
+  expect((await get("ideas",idea.id))?.parent).toBeNull();
+  expect((await get("ideas",idea.id))?.d.status).toBe("Shortlisted");
+});
+
+it("keeps Canva template private, validates layout, preserves it on edit and queues one PDF per attendee", async () => {
+  const {defaultLayout} = await import("../lib/certificate-layout");
+  const {issuedCertificate,renderCertificate} = await import("../lib/certificate");
+  const {mailAttachments,validRegistrationMail} = await import("../lib/mail-attachments");
+  const e = await event(), a = await admin(), u = await student(1);
+  const file = new FormData();
+  const png = await sharp({create:{width:1200,height:840,channels:3,background:"#f7f5ef"}}).png().toBuffer();
+  file.set("certificateImage", new File([new Uint8Array(png)],"canva.png"));
+  const layout = Object.fromEntries(Object.entries(defaultLayout).map(([k,v])=>[k,String(v)]));
+  const op = ["admin","certificate-template","events",e.id,String(e.revision)];
+  await expect(atomic(() => manage({...a,role:"editor",grants:{}},op,layout,file))).rejects.toThrow();
+  await expect(atomic(() => manage(a,op,{...layout,qrY:"99"},file))).rejects.toThrow();
+  await atomic(() => manage(a,op,layout,file));
+  const saved = (await get("events",e.id))!;
+  expect(saved.d.certificateTemplate).toBeTruthy();
+  expect((await serve(new Request("http://localhost"),saved.d.certificateTemplate,"")).status).toBe(404);
+  await cleanup();
+  expect(await (await import("../lib/media")).loadPrivateMedia(saved.d.certificateTemplate)).toBeTruthy();
+  await atomic(() => manage(a,["admin","save","events",e.id,String(saved.revision)],
+    {...saved.d,description:"Updated details"},new FormData()));
+  const updated = (await get("events",e.id))!;
+  expect(updated.d.certificateTemplate).toBe(saved.d.certificateTemplate);
+  const studentRecord = await register(e.id,u);
+  const attended = await update(studentRecord,{...studentRecord.d,status:"Attended",checked:local()});
+  const second = await student(2);
+  await update(updated,{...updated.d,starts:ago(),ends:ago()});
+  await add("attendance",{...studentRecord.d,name:"No Show",email:second.email,roll:second.roll,ticket:token()},second.id,e.id);
+  await atomic(() => manage(a,["admin","release","attendance",attended.id,String(attended.revision)],{},new FormData()));
+  const issued = (await get("attendance",attended.id))!;
+  const current = (await get("events",e.id))!;
+  const proof = await issuedCertificate(issued.id,issued.d.certificate,u.email);
+  expect(proof).toBeDefined();
+  const doc = await PDFDocument.load(await renderCertificate(issued.d,current.d));
+  expect(doc.getPageCount()).toBe(1);
+  expect(doc.getPage(0).getWidth()).toBe(840);
+  const jobs = await rows<{payload:string}>(sql`select payload from jobs where category='Participation certificate'`);
+  expect(jobs).toHaveLength(1);
+  const letter = JSON.parse(open(jobs[0].payload));
+  expect(letter.to).toBe(u.email);
+  expect(await validRegistrationMail(letter)).toBe(true);
+  expect((await mailAttachments(letter))?.[0].content.subarray(0,5).toString()).toBe("%PDF-");
+  await expect(atomic(() => manage(a,["admin","certificate-template","events",e.id,String(current.revision)],layout,file))).rejects.toThrow(/locked/);
+});
+
+it("keeps certificate backgrounds in database media without exposing signatures publicly", async () => {
+  const {saveCertificateImage} = await import("../lib/certificate");
+  const {loadPrivateMedia} = await import("../lib/media");
+  vi.stubEnv("MEDIA_STORAGE","postgres");
+  try {
+    const image = await sharp({create:{width:1000,height:700,channels:3,background:"#fafafa"}}).png().toBuffer();
+    const name = await saveCertificateImage(new File([new Uint8Array(image)],"certificate.png"));
+    const e = await event();
+    await update(e,{...e.d,certificateTemplate:name});
+    expect((await serve(new Request("http://localhost"),name,"")).status).toBe(404);
+    await cleanup();
+    expect(await loadPrivateMedia(name)).toBeTruthy();
+    await rows(sql`delete from records where id=${e.id}`);
+    await cleanup();
+    expect(await loadPrivateMedia(name)).toBeUndefined();
+  } finally { vi.unstubAllEnvs(); }
 });

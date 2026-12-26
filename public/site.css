@@ -846,3 +846,24 @@ a svg {
 .team-list { list-style:none; margin:16px 0; padding:0; max-width:580px; }
 .team-list li { display:flex; align-items:center; gap:16px; justify-content:space-between; border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
 .team-list small { color:var(--y); }
+
+/* Event administration: match the existing dark council interface. */
+.event-admin-details,.event-team{border:1px solid var(--line,#343434);border-radius:9px;margin:1rem 0;padding:1rem}
+.event-admin-details>summary,.event-team>summary{cursor:pointer;font-weight:600}
+.event-admin-details[open]>summary,.event-team[open]>summary{margin-bottom:1rem}
+.event-team>summary small{display:block;color:var(--muted,#a7a7a7);margin:.35rem 0 0}
+.event-member{border-top:1px solid var(--line,#343434);padding:1rem 0;overflow-wrap:anywhere}
+.event-member h4,.event-member p{margin:.25rem 0 .6rem}
+.event-member dl{margin:.6rem 0}
+.event-member dt{color:var(--muted,#aaa);font-size:.85rem}
+.event-member dd{margin:0 0 .65rem;white-space:pre-wrap}
+.event-reg-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.75rem;margin:1.25rem 0}
+.event-reg-stats>div{padding:1rem;border:1px solid var(--line,#343434);border-radius:8px}
+.event-reg-stats strong{display:block;font-size:1.5rem}
+.event-reg-stats small{display:block;margin-top:.3rem;color:var(--muted,#aaa)}
+.certificate-layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.75rem}
+.dangerous{border-color:#784444}
+.dangerous>summary{color:#ffacac;cursor:pointer}
+.certificate-canvas{display:block;width:100%;max-width:840px;height:auto;border:1px solid var(--line,#343434);margin:1rem 0;cursor:crosshair}
+.event-team-search{display:flex;gap:.75rem;align-items:end;flex-wrap:wrap;margin:1.5rem 0 1rem}
+.event-team-search .field{flex:1;min-width:min(100%,220px)}

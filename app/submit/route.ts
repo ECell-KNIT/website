@@ -103,7 +103,7 @@ export async function POST(request: Request) {
     check(!fields.website);
     const outcome = await atomic(async () => {
       const receipt =
-        parts[1] === "export" ||
+        ["export", "event-export"].includes(parts[1]) ||
         (await one(
           sql`insert into receipts values(${sign(fields._csrf)},now()+interval '4 hours') on conflict do nothing returning token`,
         ));

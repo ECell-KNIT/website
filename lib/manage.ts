@@ -1,3 +1,4 @@
+import { passDetails } from "./entry-pass";
 import { issuedCount, eventRegistrations, registrationData } from "./event-registrations";
 import { saveCertificateImage, layoutFromFields } from "./certificate";
 import { registrationSpec } from "./registration";
@@ -118,7 +119,7 @@ export async function confirmSeat(registration: Item, event: Item, members: stri
       "Your personal admission QR is attached. Show it at check-in (opens two hours before the event).",
       "View registration and ticket: " + origin() + "/dashboard",
       "", "E-Cell KNIT Sultanpur"].filter(Boolean).join("\n"),
-    { ticket: ticket(registration) },
+    { ticket: ticket(registration), pass: passDetails(event.d, d) },
   );
 }
 // Both submission and scheduling run inside the signed action transaction.

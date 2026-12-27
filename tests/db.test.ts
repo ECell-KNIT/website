@@ -1550,7 +1550,11 @@ it("manages pending and complete teams, exports submitted answers and removes a 
     const letter = JSON.parse(open(job.payload));
     expect(letter.body).toContain("Team: Red");
     expect(letter.body).toContain("Venue: Hall");
-    expect(letter.ticket).toBeTruthy();
+    const seat = seats.find((s) => s.d.email === letter.to)!;
+    expect(letter.ticket).toBe(ticket(seat));
+    expect(letter.pass).toEqual({
+      title: e.d.title, starts: e.d.starts, venue: e.d.venue, name: seat.d.name, roll: seat.d.roll,
+    });
   }
   const sheet = await (await exportSheet() as Response).text();
   expect(sheet).toContain("Captain");

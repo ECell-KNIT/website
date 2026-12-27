@@ -1,3 +1,4 @@
+import type { PassDetails } from "./entry-pass";
 import { mailEnabled } from "./provider";
 import { rows, sql } from "./db";
 import { seal, origin, sign } from "./core";
@@ -6,6 +7,7 @@ export type Letter = {
   subject: string;
   body: string;
   ticket?: string;
+  pass?: PassDetails;
   certificate?: { id: string; code: string };
   subscriber?: string;
   unsubscribe?: string;
@@ -15,7 +17,7 @@ export async function mail(
   to: string,
   subject: string,
   body: string,
-  extra: Partial<Pick<Letter, "ticket" | "certificate" | "subscriber" | "unsubscribe" | "adminEmailChallenge">> = {},
+  extra: Partial<Pick<Letter, "ticket" | "pass" | "certificate" | "subscriber" | "unsubscribe" | "adminEmailChallenge">> = {},
 ) {
   if (!mailEnabled() || !to) return;
   const payload = seal(JSON.stringify({ to, subject: "E-Cell KNIT | " + subject, body, ...extra }));

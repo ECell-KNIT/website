@@ -113,7 +113,7 @@ video,.cover{max-width:100%;max-height:440px;object-fit:contain}
 .dashboard article,.directory{margin-bottom:18px}
 .dashboard img{max-width:220px;width:100%}
 .council form,.dashboard form,.directory form{margin-block:14px}
-.ticket{background:white;padding:8px}
+.dashboard img.ticket{display:block;max-width:400px;height:auto;margin-block:1rem;border-radius:16px;box-shadow:0 0 0 1px #ffffff24}
 @media(max-width:1100px){
  .bar{height:auto;min-height:74px;flex-wrap:wrap;padding-block:10px}
  nav{flex-wrap:wrap}

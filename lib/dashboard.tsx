@@ -1,7 +1,7 @@
 import { activeDevices } from "./student-sessions";
 import { alumniMessage, isKnit } from "./identity";
 import { notFound } from "next/navigation";
-import QRCode from "qrcode";
+import { passDetails, renderEntryPass } from "./entry-pass";
 import { one, list, sql, rows, type Item, type Data } from "./db";
 import { ist, local, text } from "./core";
 import { ticket } from "./manage";
@@ -364,7 +364,7 @@ export async function dashboard(v: View, sid: string) {
                               <img
                                 className="ticket"
                                 alt="Signed admission ticket"
-                                src={await QRCode.toDataURL(ticket(i))}
+                                src={"data:image/png;base64," + (await renderEntryPass(ticket(i), passDetails(p, d))).toString("base64")}
                               />
                             )}
                             {!d.team && p.starts > local() && (

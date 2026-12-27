@@ -1,4 +1,4 @@
-import { openSync, type Font } from "fontkit";
+import { documentFont, shape } from "./document-font";
 import path from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
@@ -22,40 +22,6 @@ const paper = "#ffffff";
 const grey = "#bfc2bc";
 const width = 960;
 
-// Convert bundled glyph outlines to paths. The server may have no system fonts.
-// Only numeric glyph geometry enters the SVG, never the attendee's raw text.
-const cache = new Map<boolean, Font>();
-function ticketFont(bold: boolean) {
-  const entry = cache.get(bold);
-  if (entry) return entry;
-  const root = path.join(process.cwd(), "node_modules", "@fontsource");
-  const latin = openSync(
-    path.join(
-      root,
-      "space-grotesk/files",
-      bold ? "space-grotesk-latin-700-normal.woff" : "space-grotesk-latin-500-normal.woff",
-    ),
-  );
-  if (!("layout" in latin)) throw Error("Invalid ticket font");
-  cache.set(bold, latin);
-  return latin;
-}
-
-function shape(word: string, font: Font, size: number, max: number) {
-  let advance = 0;
-  let paths = "";
-  const scale = size / font.unitsPerEm;
-  const { glyphs, positions } = font.layout(word);
-  for (const [i, glyph] of glyphs.entries()) {
-    const pos = positions[i];
-    const outline = glyph.path.toSVG();
-    if (outline)
-      paths += `<path transform="translate(${advance + pos.xOffset * scale} ${-pos.yOffset * scale}) scale(${scale} ${-scale})" d="${outline}"/>`;
-    advance += pos.xAdvance * scale;
-  }
-  return { paths, width: Math.min(advance, max), fit: advance > max ? max / advance : 1 };
-}
-
 export async function renderEntryPass(proof: string, pass: PassDetails) {
   const layers: { input: Buffer; left: number; top: number }[] = [];
   let lettering = "";
@@ -69,7 +35,7 @@ export async function renderEntryPass(proof: string, pass: PassDetails) {
     align: "left" | "center" | "right" = "left",
     bold = true,
   ) {
-    const font = ticketFont(bold);
+    const font = documentFont(bold);
     const text =
       (value || "")
         .normalize()

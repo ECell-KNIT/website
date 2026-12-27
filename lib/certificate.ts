@@ -1,3 +1,4 @@
+import { documentFont, shape } from "./document-font";
 import { PDFDocument, rgb } from "pdf-lib";
 import sharp from "sharp";
 import QRCode from "qrcode";
@@ -52,14 +53,14 @@ export async function renderCertificate(d: Data, event: Data) {
   const width = 840, height = bg ? width * bg.height / bg.width : 594;
   const page = doc.addPage([width, height]);
   async function line(value: string, x: number, y: number, size: number, ink: string, max = 740) {
-    const escaped = value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    const bytes = await sharp({
-      text: {
-        text: '<span foreground="' + ink + '">' + escaped + "</span>",
-        font: "sans " + Math.round(size * 2),
-        rgba: true,
-      },
-    }).png().toBuffer();
+    // Rasterise the bundled outlines at double resolution before flattening the PDF.
+    const px = Math.round(size * 2);
+    const text = value.normalize().replace(/\p{Cc}/gu, " ").trim() || "—";
+    const run = shape(text, documentFont(false), px, max * 2);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(run.width + px)}" height="${px * 2}">
+      <g fill="${ink}" transform="translate(${px / 2} ${px * 1.2}) scale(${run.fit} 1)">${run.paths}</g>
+    </svg>`;
+    const bytes = await sharp(Buffer.from(svg)).trim({ threshold: 1 }).png().toBuffer();
     if (bg) {
       const scale = bg.width / width;
       const meta = await sharp(bytes).metadata();

@@ -29,3 +29,19 @@ it("keeps the signed QR readable on a phone with wrapped event and attendee deta
   expect(info.height).toBeGreaterThan(info.width);
   expect(jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data).toBe(ticket);
 });
+
+it("renders distinct letter shapes instead of identical missing-font boxes", async () => {
+  const { renderEntryPass } = await import("../lib/entry-pass");
+  const proof = randomUUID() + "." + token();
+  async function titlePixels(title: string) {
+    const png = await renderEntryPass(proof, {
+      title,
+      starts: "2027-02-14T14:30",
+      venue: "Hall",
+      name: "Aarav",
+      roll: "25201",
+    });
+    return sharp(png).extract({ left: 48, top: 180, width: 600, height: 100 }).raw().toBuffer();
+  }
+  expect((await titlePixels("MMMM")).equals(await titlePixels("IIII"))).toBe(false);
+});

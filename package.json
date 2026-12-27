@@ -19,11 +19,13 @@
   "author": "",
   "type": "module",
   "dependencies": {
+    "@fontsource/space-grotesk": "5.2.5",
     "@neon/config": "^1.18.2",
     "@neon/env": "^2.1.31",
     "@vercel/functions": "^4.0.7",
     "drizzle-orm": "0.45.4",
     "fflate": "0.8.4",
+    "fontkit": "2.0.4",
     "gsap": "3.13.0",
     "jsqr": "1.4.0",
     "markdown-it": "15.1.1",
@@ -41,6 +43,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.66.1",
+    "@types/fontkit": "2.0.9",
     "@types/markdown-it": "14.2.0",
     "@types/node": "26.6.12",
     "@types/nodemailer": "8.0.2",

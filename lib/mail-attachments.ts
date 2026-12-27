@@ -1,3 +1,4 @@
+import { renderEntryPass } from "./entry-pass";
 import QRCode from "qrcode";
 import { issuedCertificate, renderCertificate } from "./certificate";
 import { get } from "./db";
@@ -24,5 +25,7 @@ export async function mailAttachments(letter: Letter): Promise<{ filename: strin
     if (!issued) throw Error("Certificate no longer valid");
     return [{ filename: "certificate.pdf", content: await renderCertificate(issued.row.d, issued.event.d) }];
   }
-  if (letter.ticket) return [{ filename: "ticket.png", content: await QRCode.toBuffer(letter.ticket) }];
+  if (letter.ticket) return [{ filename: "ticket.png", content: letter.pass
+    ? await renderEntryPass(letter.ticket, letter.pass)
+    : await QRCode.toBuffer(letter.ticket) }];
 }

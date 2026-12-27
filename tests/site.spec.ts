@@ -697,7 +697,7 @@ test("minified scanner reads a signed ticket from a simulated camera and checks 
 }) => {
   const { session } = await import("../lib/auth");
   const { register } = await import("../lib/student");
-  const QRCode = (await import("qrcode")).default;
+  const { passDetails, renderEntryPass } = await import("../lib/entry-pass");
   const { atomic } = await import("../lib/db");
   const staff = (await one(sql`select id from admins where username='operator'`))!;
   const sid = (await session("", "admin", staff.id)).split(";")[0].slice(4);
@@ -718,7 +718,8 @@ test("minified scanner reads a signed ticket from a simulated camera and checks 
   });
   const reg = await atomic(() => register(event.id, student));
   const proof = ticket(reg);
-  const frame = await QRCode.toDataURL(proof, { width: 480 });
+  const pass = await renderEntryPass(proof, passDetails(event.d, reg.d));
+  const frame = "data:image/png;base64," + pass.toString("base64");
   await page.addInitScript((url) => {
     // Feed the real scanner a stream of QR frames instead of requiring physical hardware.
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
@@ -731,7 +732,10 @@ test("minified scanner reads a signed ticket from a simulated camera and checks 
         const stream = canvas.captureStream(10);
         const timer = setInterval(() => {
           if (!stream.active) clearInterval(timer);
-          else canvas.getContext("2d")!.drawImage(image, 0, 0);
+          else {
+            const w = Math.round((480 * image.width) / image.height);
+            canvas.getContext("2d")!.drawImage(image, Math.floor((480 - w) / 2), 0, w, 480);
+          }
         }, 100);
         return stream;
       },

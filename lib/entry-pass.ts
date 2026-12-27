@@ -1,3 +1,4 @@
+import { openSync, type Font } from "fontkit";
 import path from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
@@ -21,10 +22,44 @@ const paper = "#ffffff";
 const grey = "#bfc2bc";
 const width = 960;
 
+// Convert bundled glyph outlines to paths. The server may have no system fonts.
+// Only numeric glyph geometry enters the SVG, never the attendee's raw text.
+const cache = new Map<boolean, Font>();
+function ticketFont(bold: boolean) {
+  const entry = cache.get(bold);
+  if (entry) return entry;
+  const root = path.join(process.cwd(), "node_modules", "@fontsource");
+  const latin = openSync(
+    path.join(
+      root,
+      "space-grotesk/files",
+      bold ? "space-grotesk-latin-700-normal.woff" : "space-grotesk-latin-500-normal.woff",
+    ),
+  );
+  if (!("layout" in latin)) throw Error("Invalid ticket font");
+  cache.set(bold, latin);
+  return latin;
+}
+
+function shape(word: string, font: Font, size: number, max: number) {
+  let advance = 0;
+  let paths = "";
+  const scale = size / font.unitsPerEm;
+  const { glyphs, positions } = font.layout(word);
+  for (const [i, glyph] of glyphs.entries()) {
+    const pos = positions[i];
+    const outline = glyph.path.toSVG();
+    if (outline)
+      paths += `<path transform="translate(${advance + pos.xOffset * scale} ${-pos.yOffset * scale}) scale(${scale} ${-scale})" d="${outline}"/>`;
+    advance += pos.xAdvance * scale;
+  }
+  return { paths, width: Math.min(advance, max), fit: advance > max ? max / advance : 1 };
+}
+
 export async function renderEntryPass(proof: string, pass: PassDetails) {
   const layers: { input: Buffer; left: number; top: number }[] = [];
-  // Pango measures the wrapped text before the card is laid out.
-  async function label(
+  let lettering = "";
+  function label(
     value: string,
     x: number,
     y: number,
@@ -34,29 +69,35 @@ export async function renderEntryPass(proof: string, pass: PassDetails) {
     align: "left" | "center" | "right" = "left",
     bold = true,
   ) {
-    const safe = (value || "—")
-      .replace(/\p{Cc}/gu, " ")
-      .trim()
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
-    const { data, info } = await sharp({
-      text: {
-        text: '<span foreground="' + color + '">' + (safe || "—") + "</span>",
-        font: "Space Grotesk " + (bold ? "Bold " : "") + size,
-        fontfile: path.join(process.cwd(), "public", "space-grotesk.woff2"),
-        width: max,
-        wrap: "word-char",
-        align,
-        rgba: true,
-      },
-    })
-      .png()
-      .toBuffer({ resolveWithObject: true });
-    const left =
-      align === "right" ? x - info.width : align === "center" ? x - Math.round(info.width / 2) : x;
-    layers.push({ input: data, left, top: y });
-    return y + info.height;
+    const font = ticketFont(bold);
+    const text =
+      (value || "")
+        .normalize()
+        .replace(/\p{Cc}/gu, " ")
+        .trim() || "—";
+    const space = (font.glyphForCodePoint(32).advanceWidth * size) / font.unitsPerEm;
+    let line: ReturnType<typeof shape>[] = [];
+    let lineWidth = 0;
+    let top = y;
+    function flush() {
+      let pen = align === "right" ? x - lineWidth : align === "center" ? x - lineWidth / 2 : x;
+      for (const word of line) {
+        lettering += `<g fill="${color}" transform="translate(${pen} ${top + size * 0.8}) scale(${word.fit} 1)">${word.paths}</g>`;
+        pen += word.width + space;
+      }
+      line = [];
+      lineWidth = 0;
+      top += Math.ceil(size * 1.32);
+    }
+    for (const part of text.split(/\s+/u)) {
+      const word = shape(part, font, size, max);
+      if (line.length && lineWidth + space + word.width > max) flush();
+      if (line.length) lineWidth += space;
+      line.push(word);
+      lineWidth += word.width;
+    }
+    flush();
+    return top - Math.floor(size * 0.3);
   }
   const logo = await sharp(path.join(process.cwd(), "public", "knit.webp"))
     .resize(88, 88)
@@ -69,16 +110,16 @@ export async function renderEntryPass(proof: string, pass: PassDetails) {
     .png()
     .toBuffer();
   layers.push({ input: logo, left: 50, top: 28 });
-  await label("E-Cell KNIT", 162, 56, 42, paper, 400);
-  await label("ENTRY PASS", 904, 59, 32, yellow, 295, "right");
-  const titleEnd = await label(pass.title, 56, 197, 76, ink, 848);
+  label("E-Cell KNIT", 162, 56, 42, paper, 400);
+  label("ENTRY PASS", 904, 59, 32, yellow, 295, "right");
+  const titleEnd = label(pass.title, 56, 197, 76, ink, 848);
   const dateY = titleEnd + 48;
-  const venueY = (await label(ist(pass.starts), 114, dateY, 36, ink, 782)) + 30;
-  const split = (await label(pass.venue, 114, venueY, 36, ink, 782, "left", false)) + 62;
-  await label("ATTENDEE", 56, split + 46, 25, yellow, 510);
-  await label("ROLL NO.", 904, split + 46, 25, yellow, 284, "right");
-  const nameEnd = await label(pass.name, 56, split + 94, 44, paper, 548);
-  const rollEnd = await label(pass.roll, 904, split + 94, 44, paper, 268, "right");
+  const venueY = label(ist(pass.starts), 114, dateY, 36, ink, 782) + 30;
+  const split = label(pass.venue, 114, venueY, 36, ink, 782, "left", false) + 62;
+  label("ATTENDEE", 56, split + 46, 25, yellow, 510);
+  label("ROLL NO.", 904, split + 46, 25, yellow, 284, "right");
+  const nameEnd = label(pass.name, 56, split + 94, 44, paper, 548);
+  const rollEnd = label(pass.roll, 904, split + 94, 44, paper, 268, "right");
   const top = Math.max(nameEnd, rollEnd) + 50;
   // Keep every functional module square and leave a full quiet zone.
   const { modules } = QRCode.create(proof, { errorCorrectionLevel: "M" });
@@ -106,9 +147,9 @@ export async function renderEntryPass(proof: string, pass: PassDetails) {
     }
   }
   const base = top + side;
-  await label("Show this code at check-in", 480, base + 34, 32, paper, 856, "center", false);
-  await label("TICKET ID", 480, base + 119, 24, yellow, 240, "center");
-  const end = await label(proof.split(".")[0], 480, base + 162, 29, grey, 848, "center", false);
+  label("Show this code at check-in", 480, base + 34, 32, paper, 856, "center", false);
+  label("TICKET ID", 480, base + 119, 24, yellow, 240, "center");
+  const end = label(proof.split(".")[0], 480, base + 162, 29, grey, 848, "center", false);
   const height = end + 48;
   const background = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${height}">
     <rect width="960" height="${height}" fill="${ink}" rx="38"/>
@@ -126,6 +167,7 @@ export async function renderEntryPass(proof: string, pass: PassDetails) {
     <path stroke="${ink}" stroke-width="10" stroke-dasharray="14 12" d="M0 ${split}H960"/>
     <rect fill="white" x="${left}" y="${top}" width="${side}" height="${side}" rx="32"/>
     <g fill="#000">${dots}</g>
+    ${lettering}
     <path stroke="#383937" stroke-width="2" d="M56 ${base + 90}H904"/>
   </svg>`;
   return sharp(Buffer.from(background)).composite(layers).png().toBuffer();

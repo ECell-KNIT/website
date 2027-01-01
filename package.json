@@ -30,7 +30,7 @@
     "jsqr": "1.4.0",
     "markdown-it": "15.2.1",
     "next": "16.5.3",
-    "nodemailer": "10.6.8",
+    "nodemailer": "11.4.1",
     "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "qrcode": "1.5.4",
